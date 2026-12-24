@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+*.sqlite*
+*.db*
+.env*
+*.log
+.DS_Store
+*.bundle
