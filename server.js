@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { createAPI } from './api.js'
 
 mkdirSync('data',{recursive:true,mode:0o700})
-const api = createAPI('data/reminder.sqlite')
+const api = await createAPI(process.env.DATABASE_URL || 'data/reminder.sqlite')
 const files = new Map([
   ['/', ['text/html',readFileSync('index.html')]],
   ['/main.css',['text/css',readFileSync('dist/main.css')]],

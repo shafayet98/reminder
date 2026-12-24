@@ -4,15 +4,15 @@ import { createAPI } from './api.js'
 
 const credentials = {name:'Sam',email:'sam@example.org',password:'test-phrase',zone:'Australia/Adelaide'}
 const dua = {title:'Example',category:'Other',arabic:'دعاء',meaning:'Meaning',benefit:'Reflection'}
-function setup(t){
+async function setup(t){
   let time=Date.parse('2026-10-05T13:29:00Z')
-  const api=createAPI(':memory:',()=>time)
+  const api=await createAPI(':memory:',()=>time)
   t.after(api.close)
   return {call:api.request,advance:minutes=>time+=minutes*60000}
 }
 
 test('accounts, visibility, profile, session revocation and cascades',async t=>{
-  const {call}=setup(t)
+  const {call}=await setup(t)
   await assert.rejects(call('save',{id:1,saved:true}),{status:401})
   const {cookie:a}=await call('register',credentials)
   await assert.rejects(call('register',credentials),{status:409})
@@ -40,7 +40,7 @@ test('accounts, visibility, profile, session revocation and cascades',async t=>{
 })
 
 test('the whole stack earns one daily credit, resets at local midnight and lapses after a gap',async t=>{
-  const {call,advance}=setup(t)
+  const {call,advance}=await setup(t)
   const {cookie}=await call('register',credentials)
   const read=async id=>(await call('read',{id},cookie)).data.user.streak
   for(const id of [1,2]) await call('save',{id,saved:true},cookie)
