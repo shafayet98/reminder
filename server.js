@@ -2,52 +2,75 @@ import { createServer } from 'node:http'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createAPI } from './api.js'
 
-mkdirSync('data',{recursive:true,mode:0o700})
+mkdirSync('data', { recursive: true, mode: 0o700 })
 const api = await createAPI(process.env.DATABASE_URL || 'data/reminder.sqlite')
 const files = new Map([
-  ['/', ['text/html',readFileSync('index.html')]],
-  ['/main.css',['text/css',readFileSync('dist/main.css')]],
-  ['/main.js',['text/javascript',readFileSync('dist/main.js')]],
-  ['/garden.svg',['image/svg+xml',readFileSync('garden.svg')]]
+  ['/', ['text/html', readFileSync('index.html')]],
+  ['/main.css', ['text/css', readFileSync('dist/main.css')]],
+  ['/main.js', ['text/javascript', readFileSync('dist/main.js')]],
+  ['/garden.svg', ['image/svg+xml', readFileSync('garden.svg')]],
 ])
 const attempts = new Map()
-setInterval(()=>attempts.clear(),600000).unref()
-createServer(async(req,res)=>{
-  res.setHeader('X-Content-Type-Options','nosniff')
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+setInterval(() => attempts.clear(), 600000).unref()
+createServer(async (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  )
   const url = req.url.split('?')[0]
-  if(req.method==='GET' && files.has(url)){
-    const [type,content] = files.get(url)
-    res.setHeader('Content-Type',type+'; charset=utf-8')
+  if (req.method === 'GET' && files.has(url)) {
+    const [type, content] = files.get(url)
+    res.setHeader('Content-Type', type + '; charset=utf-8')
     return res.end(content)
   }
-  res.setHeader('Cache-Control','no-store')
-  res.setHeader('Content-Type','application/json')
-  const fail=(status,error)=>{res.statusCode=status; res.end(JSON.stringify({error}))}
-  if(!url.startsWith('/api/')) return fail(404,'Page unavailable.')
-  if(req.method!=='POST' || req.headers['content-type']!=='application/json' || req.headers['sec-fetch-site']==='cross-site') return fail(403,'Invalid request.')
-  const action = url.slice(5)
-  if(['register','login','delete'].includes(action)){
-    const ip = req.socket.remoteAddress
-    attempts.set(ip,(attempts.get(ip)||0)+1)
-    if(attempts.get(ip)>40) return fail(429,'Too many attempts. Try again in ten minutes.')
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Content-Type', 'application/json')
+  const fail = (status, error) => {
+    res.statusCode = status
+    res.end(JSON.stringify({ error }))
   }
-  try{
-    let raw=''
+  if (!url.startsWith('/api/')) return fail(404, 'Page unavailable.')
+  if (
+    req.method !== 'POST' ||
+    req.headers['content-type'] !== 'application/json' ||
+    req.headers['sec-fetch-site'] === 'cross-site'
+  )
+    return fail(403, 'Invalid request.')
+  const action = url.slice(5)
+  if (['register', 'login', 'delete'].includes(action)) {
+    const ip = req.socket.remoteAddress
+    attempts.set(ip, (attempts.get(ip) || 0) + 1)
+    if (attempts.get(ip) > 40) return fail(429, 'Too many attempts. Try again in ten minutes.')
+  }
+  try {
+    let raw = ''
     req.setEncoding('utf8')
-    for await(const chunk of req){
-      raw+=chunk
-      if(raw.length>530000) return fail(413,'Request too large.')
+    for await (const chunk of req) {
+      raw += chunk
+      if (raw.length > 530000) return fail(413, 'Request too large.')
     }
     let body
-    try{body=JSON.parse(raw)}catch{}
-    if(!body || typeof body!=='object') return fail(400,'Invalid input.')
+    try {
+      body = JSON.parse(raw)
+    } catch {}
+    if (!body || typeof body !== 'object') return fail(400, 'Invalid input.')
     const sid = req.headers.cookie?.match(/(?:^|; *)reminder=([a-f0-9]{64})(?:;|$)/)?.[1]
-    const {data,cookie} = await api.request(action,body,sid)
-    if(cookie!==undefined) res.setHeader('Set-Cookie', 'reminder='+cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age='+(cookie?2592000:0)+(process.env.NODE_ENV==='production'?'; Secure':''))
+    const { data, cookie } = await api.request(action, body, sid)
+    if (cookie !== undefined)
+      res.setHeader(
+        'Set-Cookie',
+        'reminder=' +
+          cookie +
+          '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' +
+          (cookie ? 2592000 : 0) +
+          (process.env.NODE_ENV === 'production' ? '; Secure' : ''),
+      )
     res.end(JSON.stringify(data))
-  }catch(e){
-    if(!e.status) console.error(e)
-    fail(e.status||500,e.status?e.message:'Could not complete the request.')
+  } catch (e) {
+    if (!e.status) console.error(e)
+    fail(e.status || 500, e.status ? e.message : 'Could not complete the request.')
   }
-}).listen(Number(process.env.PORT||3000),process.env.HOST||'127.0.0.1',()=>console.log('Reminder running on port '+(process.env.PORT||3000)))
+}).listen(Number(process.env.PORT || 3000), process.env.HOST || '127.0.0.1', () =>
+  console.log('Reminder running on port ' + (process.env.PORT || 3000)),
+)
