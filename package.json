@@ -7,7 +7,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "build": "esbuild src/main.jsx --bundle --minify --outdir=dist",
+    "build": "esbuild src/main.jsx --bundle --minify --external:/garden.svg --outdir=dist",
     "start": "npm run build && node server.js",
     "dev": "npm start",
     "test": "node --test"
