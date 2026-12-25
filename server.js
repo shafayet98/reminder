@@ -6,9 +6,9 @@ mkdirSync('data', { recursive: true, mode: 0o700 })
 const api = await createAPI(process.env.DATABASE_URL || 'data/reminder.sqlite')
 const files = new Map([
   ['/', ['text/html', readFileSync('index.html')]],
+  ['/theme.js', ['text/javascript', readFileSync('src/theme.js')]],
   ['/main.css', ['text/css', readFileSync('dist/main.css')]],
   ['/main.js', ['text/javascript', readFileSync('dist/main.js')]],
-  ['/garden.svg', ['image/svg+xml', readFileSync('garden.svg')]],
 ])
 const attempts = new Map()
 setInterval(() => attempts.clear(), 600000).unref()

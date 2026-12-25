@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Compass,
+  Library,
   Layers,
   Plus,
-  Search,
   Bookmark,
   X,
   BookOpen,
   Heart,
   Sun,
+  Moon,
   ShieldCheck,
   Flower2,
   Sparkles,
@@ -17,6 +17,8 @@ import {
   Flame,
   Leaf,
   ArrowLeft,
+  ArrowRight,
+  MoonStar,
   Check,
   Trash2,
   Lock,
@@ -50,7 +52,7 @@ function Logo() {
           strokeWidth="1.7"
         />
       ))}
-      <circle r="3" fill="#c18d41" />
+      <circle r="3" fill="var(--logo-dot)" />
     </svg>
   )
 }
@@ -117,57 +119,83 @@ function Card({ d, save, remove, gesture }) {
   )
 }
 
-function Discover({ duas, save }) {
-  const [q, search] = useState('')
+function Categories({ duas, select }) {
+  const totals = new Map()
+  for (const dua of duas) {
+    if (dua.public) totals.set(dua.category, (totals.get(dua.category) || 0) + 1)
+  }
+  return (
+    <section className="categories">
+      <h1>Categories</h1>
+      <div className="row">
+        {categories.map((name) => {
+          const Icon = icons[name]
+          const count = totals.get(name) || 0
+          return (
+            <div className="col-md-6 col-lg-4" key={name}>
+              <button className="category-card" onClick={() => select(name)}>
+                <span className={'symbol ' + name}>
+                  <Icon size={25} />
+                </span>
+                <ArrowRight className="category-arrow" size={22} />
+                <span className="category-name">{name}</span>
+                <span className="category-count">
+                  {count} {count === 1 ? 'dua' : 'duas'}
+                </span>
+                <span className="category-pattern">
+                  <Logo />
+                </span>
+              </button>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+function PublicFeed({ duas, save, category, go }) {
   const [filter, choose] = useState('All duas')
   const [sort, order] = useState('Newest')
-  const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
-  const list = duas.filter(
-    (d) =>
-      d.public &&
-      (filter === 'All duas' || d.category === filter) &&
-      normalize(
-        [d.title, d.category, d.source, d.arabic, d.meaning, d.benefit, d.author].join(' '),
-      ).includes(normalize(q.trim())),
-  )
+  const topic = category || filter
+  const list = duas.filter((d) => d.public && (topic === 'All duas' || d.category === topic))
   if (sort === 'A–Z') list.sort((a, b) => a.title.localeCompare(b.title))
   if (sort === 'Oldest') list.reverse()
   return (
     <>
-      <section className="hero">
-        <h1>Discover duas</h1>
-        <p>Explore supplications and save them to your daily stack.</p>
-        <div className="search d-flex align-items-center">
-          <Search size={21} />
-          <input
-            aria-label="Search duas"
-            type="search"
-            placeholder="Search duas..."
-            value={q}
-            onChange={(e) => search(e.target.value)}
-          />
-        </div>
-      </section>
+      {category ? (
+        <button className="back-categories" onClick={() => go('Categories')}>
+          <ArrowLeft size={17} /> All categories
+        </button>
+      ) : (
+        <h1 className="sr-only">Discover</h1>
+      )}
       <div className="toolbar d-flex align-items-center">
-        <div className="filters d-flex">
-          {[
-            'All duas',
-            ...categories.filter((c) => c !== 'Other' || duas.some((d) => d.public && d.category === c)),
-          ].map((c) => {
-            const Icon = icons[c] || LayoutGrid
-            return (
-              <button
-                key={c}
-                className={'btn pill ' + (filter === c ? 'active' : '')}
-                aria-pressed={filter === c}
-                onClick={() => choose(c)}
-              >
-                <Icon size={16} />
-                {c}
-              </button>
-            )
-          })}
-        </div>
+        {category ? (
+          <h1>{category}</h1>
+        ) : (
+          <div className="filters d-flex">
+            {[
+              'All duas',
+              ...categories.filter(
+                (c) => c !== 'Other' || duas.some((d) => d.public && d.category === c),
+              ),
+            ].map((c) => {
+              const Icon = icons[c] || LayoutGrid
+              return (
+                <button
+                  key={c}
+                  className={'btn pill ' + (filter === c ? 'active' : '')}
+                  aria-pressed={filter === c}
+                  onClick={() => choose(c)}
+                >
+                  <Icon size={16} />
+                  {c}
+                </button>
+              )
+            })}
+          </div>
+        )}
         <div className="sort ml-auto">
           <ArrowDownWideNarrow size={18} />
           <span>{sort}</span>
@@ -188,15 +216,9 @@ function Discover({ duas, save }) {
       </div>
       {!list.length && (
         <div className="empty">
-          <h2>No matching duas</h2>
-          <button
-            className="btn soft"
-            onClick={() => {
-              search('')
-              choose('All duas')
-            }}
-          >
-            Clear filters
+          <h2>No duas in this category yet</h2>
+          <button className="btn soft" onClick={() => (category ? go('Discover') : choose('All duas'))}>
+            Show all duas
           </button>
         </div>
       )}
@@ -204,7 +226,7 @@ function Discover({ duas, save }) {
   )
 }
 
-function Stack({ duas, user, save, read, discover, busy }) {
+function Stack({ duas, user, save, read, openFeed, busy }) {
   const [replay, setReplay] = useState(null)
   const [dx, move] = useState(0)
   const start = useRef(null)
@@ -260,8 +282,8 @@ function Stack({ duas, user, save, read, discover, busy }) {
           <Layers size={38} />
           <h2>Your stack is empty</h2>
           <p>Bookmark a dua to start your daily practice.</p>
-          <button className="btn primary" onClick={discover}>
-            Discover duas
+          <button className="btn primary" onClick={openFeed}>
+            Browse duas
           </button>
         </div>
       ) : !current ? (
@@ -276,8 +298,8 @@ function Stack({ duas, user, save, read, discover, busy }) {
           <button className="btn primary" onClick={() => setReplay([])}>
             Read again
           </button>{' '}
-          <button className="btn soft" onClick={discover}>
-            Discover more
+          <button className="btn soft" onClick={openFeed}>
+            Browse duas
           </button>
         </div>
       ) : (
@@ -430,9 +452,93 @@ const titles = {
   delete: 'Delete account',
   remove: 'Delete dua',
 }
+function ThemeToggle() {
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const label = dark ? 'Switch to light mode' : 'Switch to dark mode'
+
+  function toggle() {
+    const theme = dark ? 'light' : 'dark'
+    document.documentElement.dataset.theme = theme
+    setDark(!dark)
+    try {
+      localStorage.setItem('reminder.theme', theme)
+    } catch {
+      // The current page still works when browser storage is disabled.
+    }
+  }
+
+  return (
+    <button className="icon theme-toggle" aria-label={label} title={label} onClick={toggle}>
+      {dark ? <Sun /> : <Moon />}
+    </button>
+  )
+}
+
+function Welcome({ register }) {
+  return (
+    <div className="welcome">
+      <section className="intro">
+        <div className="intro-copy">
+          <h1>
+            A daily moment
+            <br />
+            for <em>dhikr.</em>
+          </h1>
+          <p>
+            Reminder helps you make time to remember Allah. Collect the duas that matter to you and read
+            them one card at a time.
+          </p>
+          <button className="btn primary" onClick={register}>
+            Create account <ArrowRight size={19} />
+          </button>
+        </div>
+        <div className="sample-stack" aria-hidden="true">
+          <div className="sample-card">
+            <MoonStar size={38} strokeWidth={1.4} />
+            <div lang="ar" dir="rtl">
+              سُبْحَانَ اللَّهِ
+            </div>
+            <span>Glory be to Allah.</span>
+            <div className="ornament">
+              <Logo />
+            </div>
+          </div>
+        </div>
+      </section>
+      <section className="row steps" aria-label="How Reminder works">
+        {[
+          [
+            BookOpen,
+            'Read with meaning',
+            'Explore duas by topic, with Arabic text, English meanings and a reflection on each benefit.',
+          ],
+          [
+            Layers,
+            'Build your stack',
+            'Save duas from the community or write your own. Keep them private or share them with other members.',
+          ],
+          [
+            Flame,
+            'Keep a daily streak',
+            'Swipe left after reading each dua. Finish your stack to add a day to your streak.',
+          ],
+        ].map(([Icon, title, text]) => (
+          <div className="col-md-4" key={title}>
+            <Icon size={26} />
+            <h2>{title}</h2>
+            <p>{text}</p>
+          </div>
+        ))}
+      </section>
+    </div>
+  )
+}
+
 function App() {
   const [data, set] = useState(null)
-  const [page, show] = useState('Discover')
+  const [page, show] = useState('Categories')
+  const category = categories.includes(page) ? page : null
+  const activeTab = category ? 'Categories' : page
   const [modal, open] = useState('')
   const [pending, plan] = useState(null)
   const [error, warn] = useState('')
@@ -466,9 +572,9 @@ function App() {
       const result = await r.json()
       if (!r.ok) {
         if (r.status === 401 && path !== 'login') {
-          navigate('Discover')
+          navigate('Categories')
           dialog('login')
-          set(null)
+          set({ user: null, duas: [] })
         }
         throw Error(result.error)
       }
@@ -487,7 +593,7 @@ function App() {
     function refresh() {
       if (!busy && !modal && document.visibilityState === 'visible') {
         call('state').then((r) => {
-          if (r && !r.user) show('Discover')
+          if (r && !r.user) show('Categories')
         })
       }
     }
@@ -501,16 +607,10 @@ function App() {
     }
   }, [busy, modal, page, user])
   function go(p) {
-    if (p === 'Discover' || user) {
-      navigate(p)
-      if (!busy)
-        call('state').then((r) => {
-          if (r && !r.user) show('Discover')
-        })
-    } else dialog('login', { page: p })
+    navigate(p)
+    if (user && !busy) call('state')
   }
   async function save(d) {
-    if (!user) return dialog('login', { save: d.id })
     if (!busy && (await call('save', { id: d.id, saved: !d.saved })))
       toast(d.saved ? 'Removed from your stack' : 'Saved to your stack')
   }
@@ -524,52 +624,59 @@ function App() {
     if (!(await call(modal, fields))) return
     dialog()
     if (modal === 'delete') {
-      navigate('Discover')
+      navigate('Categories')
       toast('Account deleted')
     }
     if (modal === 'create') {
       navigate('My stack')
       toast(fields.public ? 'Published and saved' : 'Saved privately')
     }
-    if (modal === 'login' || modal === 'register') {
-      if (pending?.save && (await call('save', { id: pending.save, saved: true })))
-        toast('Saved to your stack')
-      if (pending?.page) navigate(pending.page)
-      if (pending?.create) dialog('create')
-    }
+    if (auth) navigate('Categories')
   }
   const auth = modal === 'login' || modal === 'register'
   return (
     <>
       <header>
-        <div className="container bar">
-          <button className="brand" onClick={() => go('Discover')}>
+        <div className={user ? 'container bar' : 'container bar guest-bar'}>
+          <button className="brand" onClick={() => go('Categories')}>
             <Logo />
             reminder
           </button>
-          <nav>
-            {[
-              ['Discover', Compass],
-              ['My stack', Layers],
-            ].map(([p, Icon]) => (
-              <button key={p} className={page === p ? 'selected' : ''} onClick={() => go(p)}>
-                <Icon size={19} />
-                {p}
-              </button>
-            ))}
-          </nav>
+          {user && (
+            <nav>
+              {[
+                ['Categories', LayoutGrid],
+                ['Discover', Library],
+                ['My stack', Layers],
+              ].map(([p, Icon]) => (
+                <button
+                  key={p}
+                  aria-current={activeTab === p ? 'page' : undefined}
+                  className={activeTab === p ? 'selected' : ''}
+                  onClick={() => go(p)}
+                >
+                  <Icon size={19} />
+                  {p}
+                </button>
+              ))}
+            </nav>
+          )}
           <div className="actions">
-            <button
-              className="btn primary"
-              onClick={() => (user ? dialog('create') : dialog('login', { create: true }))}
-            >
-              <Plus size={18} />
-              Create dua
-            </button>
+            <ThemeToggle />
             {user ? (
-              <button className="profile" aria-label="My profile" onClick={() => go('Profile')}>
-                <Avatar {...user} />
-              </button>
+              <>
+                <button
+                  className="btn primary create"
+                  aria-label="Create dua"
+                  onClick={() => dialog('create')}
+                >
+                  <Plus size={18} />
+                  <span>Create dua</span>
+                </button>
+                <button className="profile" aria-label="My profile" onClick={() => go('Profile')}>
+                  <Avatar {...user} />
+                </button>
+              </>
             ) : (
               <button className="btn login" onClick={() => dialog('login')}>
                 Log in
@@ -588,13 +695,17 @@ function App() {
           </div>
         )}
         {!data && !error && <p role="status">Loading…</p>}
-        {data && page === 'Discover' && <Discover {...{ duas, save }} />}
+        {data && !user && <Welcome register={() => dialog('register')} />}
+        {user && page === 'Categories' && <Categories duas={duas} select={go} />}
+        {user && (page === 'Discover' || category) && (
+          <PublicFeed key={page} {...{ duas, save, category, go }} />
+        )}
         {user && page === 'My stack' && (
           <Stack
             key={data.today}
             {...{ user, duas, save, busy }}
             read={(id) => call('read', { id })}
-            discover={() => go('Discover')}
+            openFeed={() => go('Discover')}
           />
         )}
         {user && page === 'Profile' && (
@@ -602,7 +713,7 @@ function App() {
             {...{ user, duas, save }}
             edit={() => dialog('profile')}
             logout={async () => {
-              if (await call('logout')) navigate('Discover')
+              if (await call('logout')) navigate('Categories')
             }}
             remove={() => dialog('delete')}
             deleteDua={(d) => dialog('remove', d)}
@@ -627,15 +738,6 @@ function App() {
         >
           <form onSubmit={submit} key={modal}>
             {modal === 'profile' && <Photo user={user} onError={warn} />}
-            {auth && pending && (
-              <p>
-                {pending.save
-                  ? 'Save this dua and start your daily stack.'
-                  : pending.create
-                    ? 'Sign in to create a private or public dua.'
-                    : 'Sign in to access your daily stack.'}
-              </p>
-            )}
             {(modal === 'register' || modal === 'profile') && (
               <Field name="name" label="Display name" maxLength={50} defaultValue={user?.name} />
             )}
@@ -697,7 +799,8 @@ function App() {
                   </label>
                 </div>
                 <p>
-                  Both options save to your stack. Public duas appear in Discover with your display name.
+                  Both options save to your stack. Other members can see public duas and your display
+                  name.
                 </p>
               </>
             )}

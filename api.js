@@ -160,17 +160,17 @@ export async function createAPI(file, clock = Date.now) {
           check(false, 'Unknown action.', 404)
       }
     }
-    let profile = null
-    const today = user ? day(user.zone, now) : -1
-    if (user) {
-      profile = await get(
-        'SELECT name,email,bio,photo,streak,last_day,zone FROM users WHERE id=?',
-        user.id,
-      )
-      if (profile.last_day < today - 1) profile.streak = 0
-      profile.completed = profile.last_day === today
-    }
-    const uid = user?.id ?? -1
+    // Guests only need the session state. Never fetch cards without a valid session.
+    if (!user) return { cookie, data: { user: null, duas: [] } }
+
+    const uid = user.id
+    const today = day(user.zone, now)
+    const profile = await get(
+      'SELECT name,email,bio,photo,streak,last_day,zone FROM users WHERE id=?',
+      uid,
+    )
+    if (profile.last_day < today - 1) profile.streak = 0
+    profile.completed = profile.last_day === today
     const duas = await run(
       `SELECT d.id,title,category,source,arabic,meaning,benefit,public,
         u.name AS author, owner = ? AS mine, s.dua IS NOT NULL AS saved, s.read_day = ? AS done

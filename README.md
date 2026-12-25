@@ -2,8 +2,6 @@
 
 A daily dua reader built with React, Bootstrap and Node.js.
 
-![A mosque beside a lake at sunrise](garden.svg)
-
 ## Run locally
 
 Use Node.js 22.13 or newer and npm. Run these commands from the repository root.
@@ -15,7 +13,7 @@ npm start
 
 Open [Reminder](http://127.0.0.1:3000). The server bundles the client on startup. Restart it after editing source files. Run `npm test` for the database and account tests.
 
-The default database is `data/reminder.sqlite`. Keep that directory private and persistent. The application serves only the built JavaScript, CSS, illustration and HTML.
+The default database is `data/reminder.sqlite`. Keep that directory private and persistent. The application serves only the built JavaScript, CSS, and HTML.
 
 ## Use Supabase Postgres
 
@@ -32,7 +30,7 @@ Switching databases starts a separate collection of accounts and cards. Existing
 
 ## Using Reminder
 
-- Anyone can search Discover. Select **Log in** and then **Create account** to join. A bookmark selected before registration carries through to the new stack.
+- Select **Create account** or **Log in** on the welcome page. After signing in, select a category to see its public duas, or open **Discover** for the full collection. Bookmark a dua to add it to your stack.
 - **Create dua** saves a private card by default. Public cards also appear in Discover under your display name. Your avatar opens your profile, including your own public and private cards.
 - Swipe a card to the left or press **Next dua**. Finishing all saved cards earns one credit per day in the time zone captured at registration. Reading again does not earn additional credit. Missing a day resets the streak.
 - Deleting an authored card removes it from every stack. Deleting an account requires the password and removes all its cards, profile, sessions and saved progress.
