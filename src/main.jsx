@@ -1,24 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Library,
+  RotateCw,
   Layers,
   Plus,
   Bookmark,
   X,
   BookOpen,
-  Heart,
-  Sun,
-  Moon,
-  ShieldCheck,
-  Flower2,
-  Sparkles,
   ArrowDownWideNarrow,
   Flame,
-  Leaf,
   ArrowLeft,
-  ArrowRight,
-  MoonStar,
   Check,
   Trash2,
   Lock,
@@ -28,34 +19,11 @@ import {
   LayoutGrid,
   ChevronDown,
 } from 'lucide-react'
+import { Welcome } from './Welcome'
 import { categories } from './categories'
 import './vendor/bootstrap.min.css'
 import './style.css'
 
-const icons = {
-  Guidance: BookOpen,
-  Forgiveness: Heart,
-  Ease: Sun,
-  Protection: ShieldCheck,
-  Gratitude: Flower2,
-  Other: Sparkles,
-}
-function Logo() {
-  return (
-    <svg width="40" height="40" viewBox="-22 -22 44 44" fill="none" aria-hidden="true">
-      {Array.from({ length: 8 }, (_, i) => (
-        <path
-          key={i}
-          transform={'rotate(' + i * 45 + ')'}
-          d="M0 -20 Q-13 -8 0 -3 Q13 -8 0 -20Z"
-          stroke="currentColor"
-          strokeWidth="1.7"
-        />
-      ))}
-      <circle r="3" fill="var(--logo-dot)" />
-    </svg>
-  )
-}
 function Avatar({ photo, name }) {
   return photo ? (
     <img className="avatar" src={photo} alt="" />
@@ -63,87 +31,100 @@ function Avatar({ photo, name }) {
     <span className="avatar">{name?.[0]?.toUpperCase()}</span>
   )
 }
-function Card({ d, save, remove, gesture }) {
-  const Icon = icons[d.category]
+function quranReference(d) {
+  return !d.author && /^(?:Qur’an )?(\d+:\d+(?:–\d+)?)(?=$| · )/.exec(d.source)
+}
+
+function DuaHeader({ d, save, Heading = 'h2' }) {
   const label = d.saved ? 'Remove from stack' : 'Save to my stack'
+  const verse = quranReference(d)
   return (
-    <article className="card prayer" {...gesture}>
-      <div className="d-flex align-items-center">
-        <span className={'symbol ' + d.category}>
-          <Icon size={22} />
-        </span>
-        <div className="title">
-          <h2>{d.title}</h2>
-          {!d.author ? (
+    <div className="d-flex align-items-start">
+      <div className="title">
+        <Heading>{d.title}</Heading>
+        {verse ? (
+          <small>
             <a
-              href={'https://quran.com/' + d.source.replace(':', '/').replace('–', '-')}
+              href={'https://quran.com/' + verse[1].replace(':', '/').replace('–', '-')}
               target="_blank"
               rel="noreferrer"
             >
-              Qur’an {d.source}
+              Qur’an {verse[1]}
             </a>
-          ) : (
-            <small>
-              {!d.public && <Lock size={12} />} {d.source && d.source + ' · '}
-              {d.mine ? 'You' : d.author}
-            </small>
-          )}
-        </div>
-        {remove && (
-          <button className="icon" title="Delete dua" onClick={remove}>
-            <Trash2 />
-          </button>
+            {d.source.slice(verse[0].length)}
+          </small>
+        ) : (
+          <small>
+            {!d.public && <Lock size={12} />} {d.source}
+            {d.source && d.author && ' · '}
+            {d.mine ? 'You' : d.author}
+          </small>
         )}
-        <button
-          className={'icon bookmark ' + (d.saved ? 'saved' : '')}
-          aria-label={label}
-          title={label}
-          onClick={() => save(d)}
-        >
-          <Bookmark fill={d.saved ? 'currentColor' : 'none'} />
-        </button>
       </div>
-      <div className="words">
-        <p lang="ar" dir="rtl">
-          {d.arabic}
-        </p>
-        <p>{d.meaning}</p>
-      </div>
-      <div className="benefit">
-        <strong>
-          <Leaf size={16} /> Benefit
-        </strong>
-        {d.benefit}
-      </div>
-    </article>
+      <button
+        className={'icon bookmark ' + (d.saved ? 'saved' : '')}
+        aria-label={label}
+        title={label}
+        onClick={() => save(d)}
+      >
+        <Bookmark fill={d.saved ? 'currentColor' : 'none'} />
+      </button>
+    </div>
   )
 }
 
-function Categories({ duas, select }) {
-  const totals = new Map()
-  for (const dua of duas) {
-    if (dua.public) totals.set(dua.category, (totals.get(dua.category) || 0) + 1)
-  }
+const reflections = {
+  Guidance:
+    'Some choices are hard even when you’ve given them plenty of thought. Ask Allah to help you see what is right and give you the courage to follow it. You can return to these duas as you weigh a decision, seek advice, or take your first step in a new direction.',
+  Forgiveness:
+    'No matter how far you have strayed or how heavy your sins may feel, never lose hope in Allah’s mercy. His forgiveness is greater than your mistakes, and the door of repentance remains open. Return to Him with a sincere heart, for Allah loves those who repent. Your past does not have to define your future.',
+  Ease: 'Before a difficult conversation, an exam, or a long day of caring for someone, take a moment to ask Allah for ease. Name what feels heavy and ask for the strength to do what you can today. You can leave tomorrow’s worries for tomorrow.',
+  Protection:
+    'When you’re worried about someone you love, it can be hard to settle your thoughts. Bring that person to mind as you ask Allah to keep them safe. You can also seek His protection for yourself, from the dangers you see and the ones you may never notice.',
+  Gratitude:
+    'Think of a kindness you received today. Perhaps someone made time for you, shared a meal, or called just when you needed to hear a familiar voice. Thank Allah for that moment and ask Him to help you pass the same kindness on to someone else.',
+  Other:
+    'Sometimes what you want to ask Allah for is very personal. You might be thinking of a friend far away, a hope you’ve kept quiet, or a change at home. Let these duas be a starting point, then speak to Allah in your own words.',
+}
+
+function Discover({ duas, select }) {
   return (
     <section className="categories">
-      <h1>Categories</h1>
+      <h1 className="sr-only">Discover</h1>
       <div className="row">
         {categories.map((name) => {
-          const Icon = icons[name]
-          const count = totals.get(name) || 0
+          const entries = duas.filter((d) => d.public && d.category === name)
+          const preview = entries.find((d) => d.arabic.length <= 120 && quranReference(d)) || entries[0]
+          const count = entries.length
+          const noun = count === 1 ? 'dua' : 'duas'
+          const topic = name === 'Other' ? `other ${noun}` : `${noun} about ${name.toLowerCase()}`
           return (
-            <div className="col-md-6 col-lg-4" key={name}>
-              <button className="category-card" onClick={() => select(name)}>
-                <span className={'symbol ' + name}>
-                  <Icon size={25} />
+            <div className="col-sm-6" key={name}>
+              <button
+                className="category-card"
+                data-category={name}
+                aria-label={name}
+                onClick={() => select(name)}
+              >
+                <span className="category-preview">
+                  <span lang="ar" dir="rtl">
+                    {preview?.arabic ?? 'اللَّهُمَّ اجْعَلْ يَوْمِي هَذَا يَوْمَ خَيْرٍ'}
+                  </span>
+                  <span className="category-meaning">
+                    {preview?.meaning ?? 'O Allah, make this a day of goodness for me.'}
+                  </span>
+                  <span className="category-source">
+                    {preview?.source || preview?.author || 'Example dua'}
+                  </span>
                 </span>
-                <ArrowRight className="category-arrow" size={22} />
-                <span className="category-name">{name}</span>
-                <span className="category-count">
-                  {count} {count === 1 ? 'dua' : 'duas'}
-                </span>
-                <span className="category-pattern">
-                  <Logo />
+                <span className="category-details">
+                  <strong className="category-name">{name}</strong>
+                  <span className="category-reflection">{reflections[name]}</span>
+                  <span className="category-count">
+                    {count === 0
+                      ? 'No public duas yet'
+                      : `Discover ${count > 1 ? 'all ' : ''}${count} ${topic}`}
+                  </span>
                 </span>
               </button>
             </div>
@@ -154,48 +135,89 @@ function Categories({ duas, select }) {
   )
 }
 
-function PublicFeed({ duas, save, category, go }) {
-  const [filter, choose] = useState('All duas')
+function ReadingSection({ label, children, arabic = false }) {
+  return (
+    <p
+      className={arabic ? 'reading-section reading-arabic' : 'reading-section'}
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      lang={arabic ? 'ar' : undefined}
+      dir={arabic ? 'rtl' : undefined}
+    >
+      {children}
+    </p>
+  )
+}
+
+function DuaReading({ d, save, onDetails, onEdit }) {
+  const details = !onDetails && !onEdit
+  const action = onEdit ? 'Edit' : 'Find More Details'
+  return (
+    <article className={details ? 'dua-reading dua-detail' : 'dua-reading dua-preview'}>
+      <DuaHeader d={d} save={save} Heading={details ? 'h1' : 'h2'} />
+      <ReadingSection label="Arabic dua" arabic>
+        {d.arabic}
+      </ReadingSection>
+      <div className="reading-text">
+        {details && <h2>Transliteration</h2>}
+        <ReadingSection label="Transliteration">
+          {d.transliteration || 'Transliteration not provided.'}
+        </ReadingSection>
+        {details && (
+          <>
+            <h2>Meaning</h2>
+            <ReadingSection label="Meaning">{d.meaning}</ReadingSection>
+            <h2>Benefits</h2>
+            <ReadingSection label="Benefits">{d.benefit}</ReadingSection>
+          </>
+        )}
+      </div>
+      {!details && (
+        <button
+          id={'dua-' + d.id}
+          className="reading-link"
+          onClick={onEdit || onDetails}
+          aria-label={`${action} for ${d.title}`}
+        >
+          {action}
+        </button>
+      )}
+    </article>
+  )
+}
+
+function CategoryDuas({ duas, save, category, go }) {
   const [sort, order] = useState('Newest')
-  const topic = category || filter
-  const list = duas.filter((d) => d.public && (topic === 'All duas' || d.category === topic))
+  const [selection, select] = useState(null)
+  const list = duas.filter((d) => d.public && d.category === category)
+  const current = selection && list.find((d) => d.id === selection.id)
+  function back() {
+    select(null)
+    requestAnimationFrame(() => {
+      window.scrollTo(0, selection.scroll)
+      document.getElementById('dua-' + selection.id)?.focus({ preventScroll: true })
+    })
+  }
+  if (current) {
+    return (
+      <section className="reading-page">
+        <button className="back-categories" onClick={back} autoFocus>
+          <ArrowLeft size={17} /> Back to {category}
+        </button>
+        <DuaReading d={current} save={save} />
+      </section>
+    )
+  }
   if (sort === 'A–Z') list.sort((a, b) => a.title.localeCompare(b.title))
   if (sort === 'Oldest') list.reverse()
   return (
     <>
-      {category ? (
-        <button className="back-categories" onClick={() => go('Categories')}>
-          <ArrowLeft size={17} /> All categories
-        </button>
-      ) : (
-        <h1 className="sr-only">Discover</h1>
-      )}
+      <button className="back-categories" onClick={() => go('Discover')}>
+        <ArrowLeft size={17} /> Back to Discover
+      </button>
       <div className="toolbar d-flex align-items-center">
-        {category ? (
-          <h1>{category}</h1>
-        ) : (
-          <div className="filters d-flex">
-            {[
-              'All duas',
-              ...categories.filter(
-                (c) => c !== 'Other' || duas.some((d) => d.public && d.category === c),
-              ),
-            ].map((c) => {
-              const Icon = icons[c] || LayoutGrid
-              return (
-                <button
-                  key={c}
-                  className={'btn pill ' + (filter === c ? 'active' : '')}
-                  aria-pressed={filter === c}
-                  onClick={() => choose(c)}
-                >
-                  <Icon size={16} />
-                  {c}
-                </button>
-              )
-            })}
-          </div>
-        )}
+        <h1>{category}</h1>
         <div className="sort ml-auto">
           <ArrowDownWideNarrow size={18} />
           <span>{sort}</span>
@@ -209,16 +231,23 @@ function PublicFeed({ duas, save, category, go }) {
       </div>
       <div className="row feed">
         {list.map((d) => (
-          <div key={d.id} className="col-md-6 col-lg-4">
-            <Card d={d} save={save} />
+          <div key={d.id} className="col-md-6">
+            <DuaReading
+              d={d}
+              save={save}
+              onDetails={() => {
+                select({ id: d.id, scroll: window.scrollY })
+                window.scrollTo(0, 0)
+              }}
+            />
           </div>
         ))}
       </div>
       {!list.length && (
         <div className="empty">
           <h2>No duas in this category yet</h2>
-          <button className="btn soft" onClick={() => (category ? go('Discover') : choose('All duas'))}>
-            Show all duas
+          <button className="btn soft" onClick={() => go('Discover')}>
+            Choose another category
           </button>
         </div>
       )}
@@ -226,7 +255,43 @@ function PublicFeed({ duas, save, category, go }) {
   )
 }
 
-function Stack({ duas, user, save, read, openFeed, busy }) {
+function StackCard({ d, gesture }) {
+  const [flipped, flip] = useState(false)
+  return (
+    <article className="stack-card" aria-label={d.title} {...gesture}>
+      <div className={flipped ? 'stack-turn flipped' : 'stack-turn'}>
+        <div className="stack-face" inert={flipped}>
+          <ReadingSection label="Arabic dua" arabic>
+            {d.arabic}
+          </ReadingSection>
+          <ReadingSection label="Transliteration">
+            {d.transliteration || 'Transliteration not provided.'}
+          </ReadingSection>
+        </div>
+        <div className="stack-face stack-back" inert={!flipped}>
+          <div>
+            <h2>Meaning</h2>
+            <ReadingSection label="Meaning">{d.meaning}</ReadingSection>
+          </div>
+          <div>
+            <h2>Benefits</h2>
+            <ReadingSection label="Benefits">{d.benefit}</ReadingSection>
+          </div>
+        </div>
+      </div>
+      <button
+        className="btn soft flip-button"
+        aria-label="Flip"
+        aria-pressed={flipped}
+        onClick={() => flip(!flipped)}
+      >
+        <RotateCw size={20} aria-hidden="true" />
+      </button>
+    </article>
+  )
+}
+
+function Stack({ duas, user, read, openDiscover, busy }) {
   const [replay, setReplay] = useState(null)
   const [dx, move] = useState(0)
   const start = useRef(null)
@@ -247,14 +312,30 @@ function Stack({ duas, user, save, read, openFeed, busy }) {
   const gesture = {
     onPointerDown(e) {
       if (e.target.closest('button,a') || leaving || e.button !== 0) return
+      if (start.current) return
+      start.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
       e.currentTarget.setPointerCapture(e.pointerId)
-      start.current = e.clientX
     },
     onPointerMove(e) {
-      if (start.current !== null) move(Math.min(0, e.clientX - start.current))
+      const origin = start.current
+      if (!origin || origin.id !== e.pointerId) return
+      const x = e.clientX - origin.x
+      const y = e.clientY - origin.y
+      if (!origin.horizontal) {
+        if (Math.max(Math.abs(x), Math.abs(y)) < 8) return
+        if (Math.abs(y) >= Math.abs(x)) {
+          start.current = null
+          return
+        }
+        origin.horizontal = true
+      }
+      move(Math.min(0, x))
     },
     onPointerUp(e) {
-      if (start.current !== null && e.clientX - start.current < -65) next()
+      const origin = start.current
+      if (!origin || origin.id !== e.pointerId) return
+      const distance = origin.x - e.clientX
+      if (distance > 65 && distance > Math.abs(e.clientY - origin.y)) next()
       start.current = null
       move(0)
     },
@@ -282,7 +363,7 @@ function Stack({ duas, user, save, read, openFeed, busy }) {
           <Layers size={38} />
           <h2>Your stack is empty</h2>
           <p>Bookmark a dua to start your daily practice.</p>
-          <button className="btn primary" onClick={openFeed}>
+          <button className="btn primary" onClick={openDiscover}>
             Browse duas
           </button>
         </div>
@@ -298,7 +379,7 @@ function Stack({ duas, user, save, read, openFeed, busy }) {
           <button className="btn primary" onClick={() => setReplay([])}>
             Read again
           </button>{' '}
-          <button className="btn soft" onClick={openFeed}>
+          <button className="btn soft" onClick={openDiscover}>
             Browse duas
           </button>
         </div>
@@ -309,7 +390,7 @@ function Stack({ duas, user, save, read, openFeed, busy }) {
             {saved.length - todo.length + 1} of {saved.length} duas
           </p>
           <div className="deck">
-            <Card key={current.id} d={current} save={save} gesture={gesture} />
+            <StackCard key={current.id} d={current} gesture={gesture} />
           </div>
           <button className="btn primary" disabled={busy || leaving} onClick={next}>
             <ArrowLeft size={18} />
@@ -363,7 +444,69 @@ function Field({ name, label, area = false, required = true, ...props }) {
     </label>
   )
 }
-function Profile({ user, edit, logout, remove, duas, save, deleteDua }) {
+
+function DuaTextArea({ label, name, required = true, ...props }) {
+  const initial = props.dir === 'rtl' ? 152 : 110
+  const [height, setHeight] = useState(initial)
+  const drag = useRef(null)
+  const resize = (value) => setHeight(Math.max(initial - 32, value))
+  return (
+    <div className="form-group dua-textarea">
+      <label className="mb-0" htmlFor={name}>
+        {label}
+      </label>
+      <textarea
+        id={name}
+        className="form-control"
+        name={name}
+        required={required}
+        style={{ height }}
+        {...props}
+      />
+      <button
+        type="button"
+        className="resize-grip"
+        aria-label={`Resize ${label}`}
+        aria-controls={name}
+        title="Drag to resize or click to expand and restore"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drag.current = { id: e.pointerId, y: e.clientY, height, moved: false }
+        }}
+        onPointerMove={(e) => {
+          const start = drag.current
+          if (!start || start.id !== e.pointerId) return
+          const delta = e.clientY - start.y
+          if (!start.moved && Math.abs(delta) < 3) return
+          start.moved = true
+          resize(start.height + delta)
+        }}
+        onPointerCancel={() => {
+          drag.current = null
+        }}
+        onPointerUp={() => {
+          if (drag.current) drag.current.id = null
+        }}
+        onClick={(e) => {
+          if (!drag.current?.moved || e.detail === 0) setHeight(height > initial ? initial : initial * 2)
+          drag.current = null
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+          e.preventDefault()
+          resize(height + (e.key === 'ArrowDown' ? 32 : -32))
+        }}
+      >
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M2 18 18 2M11 18 18 11" stroke="currentColor" strokeWidth="2" />
+        </svg>
+      </button>
+    </div>
+  )
+}
+
+function Profile({ user, edit, logout, remove, duas, save, editDua }) {
   return (
     <>
       <div className="account">
@@ -387,8 +530,8 @@ function Profile({ user, edit, logout, remove, duas, save, deleteDua }) {
         {duas
           .filter((d) => d.mine)
           .map((d) => (
-            <div key={d.id} className="col-md-6 col-lg-4">
-              <Card d={d} save={save} remove={() => deleteDua(d)} />
+            <div key={d.id} className="col-md-6">
+              <DuaReading d={d} save={save} onEdit={() => editDua(d)} />
             </div>
           ))}
       </div>
@@ -448,97 +591,16 @@ const titles = {
   login: 'Log in',
   register: 'Create account',
   create: 'Create dua',
+  edit: 'Edit dua',
   profile: 'Edit profile',
   delete: 'Delete account',
   remove: 'Delete dua',
 }
-function ThemeToggle() {
-  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
-  const label = dark ? 'Switch to light mode' : 'Switch to dark mode'
-
-  function toggle() {
-    const theme = dark ? 'light' : 'dark'
-    document.documentElement.dataset.theme = theme
-    setDark(!dark)
-    try {
-      localStorage.setItem('reminder.theme', theme)
-    } catch {
-      // The current page still works when browser storage is disabled.
-    }
-  }
-
-  return (
-    <button className="icon theme-toggle" aria-label={label} title={label} onClick={toggle}>
-      {dark ? <Sun /> : <Moon />}
-    </button>
-  )
-}
-
-function Welcome({ register }) {
-  return (
-    <div className="welcome">
-      <section className="intro">
-        <div className="intro-copy">
-          <h1>
-            A daily moment
-            <br />
-            for <em>dhikr.</em>
-          </h1>
-          <p>
-            Reminder helps you make time to remember Allah. Collect the duas that matter to you and read
-            them one card at a time.
-          </p>
-          <button className="btn primary" onClick={register}>
-            Create account <ArrowRight size={19} />
-          </button>
-        </div>
-        <div className="sample-stack" aria-hidden="true">
-          <div className="sample-card">
-            <MoonStar size={38} strokeWidth={1.4} />
-            <div lang="ar" dir="rtl">
-              سُبْحَانَ اللَّهِ
-            </div>
-            <span>Glory be to Allah.</span>
-            <div className="ornament">
-              <Logo />
-            </div>
-          </div>
-        </div>
-      </section>
-      <section className="row steps" aria-label="How Reminder works">
-        {[
-          [
-            BookOpen,
-            'Read with meaning',
-            'Explore duas by topic, with Arabic text, English meanings and a reflection on each benefit.',
-          ],
-          [
-            Layers,
-            'Build your stack',
-            'Save duas from the community or write your own. Keep them private or share them with other members.',
-          ],
-          [
-            Flame,
-            'Keep a daily streak',
-            'Swipe left after reading each dua. Finish your stack to add a day to your streak.',
-          ],
-        ].map(([Icon, title, text]) => (
-          <div className="col-md-4" key={title}>
-            <Icon size={26} />
-            <h2>{title}</h2>
-            <p>{text}</p>
-          </div>
-        ))}
-      </section>
-    </div>
-  )
-}
-
 function App() {
   const [data, set] = useState(null)
-  const [page, show] = useState('Categories')
+  const [page, show] = useState('Discover')
   const category = categories.includes(page) ? page : null
-  const activeTab = category ? 'Categories' : page
+  const activeTab = category ? 'Discover' : page
   const [modal, open] = useState('')
   const [pending, plan] = useState(null)
   const [error, warn] = useState('')
@@ -546,14 +608,18 @@ function App() {
   const [notice, say] = useState('')
   const timer = useRef()
   const { user, duas } = data || {}
+  const landing = !user || page === 'Welcome'
+  const signedInGuide = user ? ' signed-in-guide' : ''
   function toast(message) {
     say(message)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => say(''), 2400)
   }
   function navigate(p) {
+    if (window.location.hash)
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
     show(p)
-    window.scrollTo(0, 0)
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }
   function dialog(m = '', action = null) {
     warn('')
@@ -572,7 +638,7 @@ function App() {
       const result = await r.json()
       if (!r.ok) {
         if (r.status === 401 && path !== 'login') {
-          navigate('Categories')
+          navigate('Discover')
           dialog('login')
           set({ user: null, duas: [] })
         }
@@ -593,7 +659,7 @@ function App() {
     function refresh() {
       if (!busy && !modal && document.visibilityState === 'visible') {
         call('state').then((r) => {
-          if (r && !r.user) show('Categories')
+          if (r && !r.user) show('Discover')
         })
       }
     }
@@ -619,34 +685,33 @@ function App() {
     if (busy) return
     const fields = Object.fromEntries(new FormData(e.currentTarget))
     if (modal === 'register') fields.zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    if (modal === 'create') fields.public = fields.visibility === 'public'
-    if (modal === 'remove') fields.id = pending.id
+    if (modal === 'create' || modal === 'edit') fields.public = fields.visibility === 'public'
+    if (modal === 'remove' || modal === 'edit') fields.id = pending.id
     if (!(await call(modal, fields))) return
     dialog()
     if (modal === 'delete') {
-      navigate('Categories')
+      navigate('Discover')
       toast('Account deleted')
     }
+    if (modal === 'edit') toast('Dua updated')
     if (modal === 'create') {
       navigate('My stack')
       toast(fields.public ? 'Published and saved' : 'Saved privately')
     }
-    if (auth) navigate('Categories')
+    if (auth) navigate('Discover')
   }
   const auth = modal === 'login' || modal === 'register'
   return (
     <>
-      <header>
-        <div className={user ? 'container bar' : 'container bar guest-bar'}>
-          <button className="brand" onClick={() => go('Categories')}>
-            <Logo />
+      <header className={landing ? 'welcome-header' + signedInGuide : undefined}>
+        <div className={landing ? 'container bar guide-bar' : 'container bar'}>
+          <button className="brand" onClick={() => navigate('Welcome')}>
             reminder
           </button>
           {user && (
             <nav>
               {[
-                ['Categories', LayoutGrid],
-                ['Discover', Library],
+                ['Discover', LayoutGrid],
                 ['My stack', Layers],
               ].map(([p, Icon]) => (
                 <button
@@ -661,8 +726,23 @@ function App() {
               ))}
             </nav>
           )}
+          {data && !user && (
+            <div className="guide-links" role="navigation" aria-label="About Reminder">
+              <a href="#reading">
+                <BookOpen size={16} />
+                Reading
+              </a>
+              <a href="#collecting">
+                <Layers size={16} />
+                Your stack
+              </a>
+              <a href="#practice">
+                <Flame size={16} />
+                Daily practice
+              </a>
+            </div>
+          )}
           <div className="actions">
-            <ThemeToggle />
             {user ? (
               <>
                 <button
@@ -685,7 +765,7 @@ function App() {
           </div>
         </div>
       </header>
-      <main className="container">
+      <main className={landing ? 'container guide-main' + signedInGuide : 'container'}>
         {error && !modal && (
           <div className="alert alert-danger">
             {error}{' '}
@@ -695,17 +775,20 @@ function App() {
           </div>
         )}
         {!data && !error && <p role="status">Loading…</p>}
-        {data && !user && <Welcome register={() => dialog('register')} />}
-        {user && page === 'Categories' && <Categories duas={duas} select={go} />}
-        {user && (page === 'Discover' || category) && (
-          <PublicFeed key={page} {...{ duas, save, category, go }} />
+        {data && landing && (
+          <Welcome
+            actionLabel={user ? 'Browse duas' : 'Create account'}
+            onAction={user ? () => go('Discover') : () => dialog('register')}
+          />
         )}
+        {user && page === 'Discover' && <Discover duas={duas} select={go} />}
+        {user && category && <CategoryDuas key={page} {...{ duas, save, category, go }} />}
         {user && page === 'My stack' && (
           <Stack
             key={data.today}
-            {...{ user, duas, save, busy }}
+            {...{ user, duas, busy }}
             read={(id) => call('read', { id })}
-            openFeed={() => go('Discover')}
+            openDiscover={() => go('Discover')}
           />
         )}
         {user && page === 'Profile' && (
@@ -713,10 +796,10 @@ function App() {
             {...{ user, duas, save }}
             edit={() => dialog('profile')}
             logout={async () => {
-              if (await call('logout')) navigate('Categories')
+              if (await call('logout')) navigate('Discover')
             }}
             remove={() => dialog('delete')}
-            deleteDua={(d) => dialog('remove', d)}
+            editDua={(d) => dialog('edit', d)}
           />
         )}
       </main>
@@ -736,7 +819,11 @@ function App() {
             }
           }}
         >
-          <form onSubmit={submit} key={modal}>
+          <form
+            onSubmit={submit}
+            key={modal}
+            className={modal === 'create' || modal === 'edit' ? 'dua-form' : undefined}
+          >
             {modal === 'profile' && <Photo user={user} onError={warn} />}
             {(modal === 'register' || modal === 'profile') && (
               <Field name="name" label="Display name" maxLength={50} defaultValue={user?.name} />
@@ -774,33 +861,76 @@ function App() {
                 placeholder={modal === 'register' ? 'At least 8 characters' : ''}
               />
             )}
-            {modal === 'create' && (
+            {(modal === 'create' || modal === 'edit') && (
               <>
-                <Field name="title" label="Title" maxLength={70} />
+                <Field name="title" defaultValue={pending?.title} label="Title" maxLength={70} />
                 <label className="form-group">
                   Category
-                  <select name="category" className="form-control">
+                  <select name="category" defaultValue={pending?.category} className="form-control">
                     {categories.map((c) => (
                       <option key={c}>{c}</option>
                     ))}
                   </select>
                 </label>
-                <Field area name="arabic" label="Arabic dua" dir="rtl" lang="ar" maxLength={2500} />
-                <Field area name="meaning" label="English meaning" maxLength={2500} />
-                <Field area name="benefit" label="Benefit" maxLength={800} />
-                <Field name="source" label="Source (optional)" required={false} maxLength={100} />
+                <DuaTextArea
+                  name="arabic"
+                  defaultValue={pending?.arabic}
+                  label="Arabic dua"
+                  dir="rtl"
+                  lang="ar"
+                  maxLength={2500}
+                />
+                <DuaTextArea
+                  name="transliteration"
+                  defaultValue={pending?.transliteration}
+                  label="Transliteration (optional)"
+                  required={false}
+                  maxLength={5000}
+                />
+                <DuaTextArea
+                  name="meaning"
+                  defaultValue={pending?.meaning}
+                  label="English meaning"
+                  maxLength={2500}
+                />
+                <DuaTextArea
+                  name="benefit"
+                  defaultValue={pending?.benefit}
+                  label="Benefit"
+                  maxLength={800}
+                />
+                <Field
+                  name="source"
+                  defaultValue={pending?.source}
+                  label="Source (optional)"
+                  required={false}
+                  maxLength={100}
+                />
                 <div className="d-flex mb-3">
                   <label className="mr-4">
-                    <input type="radio" name="visibility" value="private" defaultChecked />{' '}
+                    <input
+                      type="radio"
+                      name="visibility"
+                      value="private"
+                      defaultChecked={!pending?.public}
+                    />{' '}
                     <Lock size={16} /> Private
                   </label>
                   <label>
-                    <input type="radio" name="visibility" value="public" /> <Globe size={16} /> Public
+                    <input
+                      type="radio"
+                      name="visibility"
+                      value="public"
+                      defaultChecked={!!pending?.public}
+                    />{' '}
+                    <Globe size={16} /> Public
                   </label>
                 </div>
                 <p>
-                  Both options save to your stack. Other members can see public duas and your display
-                  name.
+                  Other members can see public duas and your display name.
+                  {modal === 'create' && ' Both options save to your stack.'}
+                  {!!pending?.public &&
+                    ' Making this dua private removes it from other members’ stacks.'}
                 </p>
               </>
             )}
@@ -815,8 +945,18 @@ function App() {
               }
               disabled={busy}
             >
-              {modal === 'profile' ? 'Save changes' : titles[modal]}
+              {modal === 'profile' || modal === 'edit' ? 'Save changes' : titles[modal]}
             </button>
+            {modal === 'edit' && (
+              <button
+                type="button"
+                className="btn btn-block text-danger mt-3"
+                disabled={busy}
+                onClick={() => dialog('remove', pending)}
+              >
+                <Trash2 size={16} /> Delete dua
+              </button>
+            )}
             {auth && (
               <div className="text-center mt-3">
                 {modal === 'login' ? 'New to Reminder?' : 'Already registered?'}{' '}

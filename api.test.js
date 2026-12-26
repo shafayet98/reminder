@@ -32,12 +32,15 @@ test('accounts, visibility, profile, session revocation and cascades', async (t)
   assert.equal(priv.saved, 1)
   assert.equal(priv.public, 0)
   await assert.rejects(call('save', { id: priv.id, saved: true }, b), { status: 404 })
-  const pub = (await call('create', { ...dua, public: true }, a)).data.duas[0]
+  assert.equal(priv.transliteration, '')
+  const pub = (await call('create', { ...dua, public: true, transliteration: 'Duʿāʾ' }, a)).data.duas[0]
   assert.deepEqual((await call('state')).data.duas, [])
-  assert.equal((await call('state', {}, b)).data.duas.length, 10)
+  assert.equal((await call('state', {}, b)).data.duas.length, 18)
   await assert.rejects(call('remove', { id: pub.id }, b), { status: 404 })
   const saved = (await call('save', { id: pub.id, saved: true }, b)).data.duas
-  assert.equal(saved.length, 10)
+  assert.equal(saved.length, 18)
+  assert.equal(saved[0].transliteration, 'Duʿāʾ')
+  assert.ok(saved.every((d) => d.transliteration))
   assert.equal(saved[0].saved, 1)
   await call('profile', { name: 'Updated', bio: 'About' }, a)
   assert.deepEqual((await call('logout', {}, a)).data.duas, [])
@@ -48,7 +51,7 @@ test('accounts, visibility, profile, session revocation and cascades', async (t)
   assert.equal(login.data.user.bio, 'About')
   await assert.rejects(call('delete', { password: 'wrong' }, login.cookie))
   assert.deepEqual((await call('delete', credentials, login.cookie)).data.duas, [])
-  assert.equal((await call('state', {}, b)).data.duas.length, 9)
+  assert.equal((await call('state', {}, b)).data.duas.length, 17)
   await assert.rejects(call('login', credentials))
 })
 
@@ -90,4 +93,72 @@ test('saved cards and sessions survive restarts and expire independently', async
   const login = await api.request('login', credentials)
   assert.equal(login.data.duas.filter((d) => d.saved).length, 1)
   assert.equal(login.data.user.streak, 0)
+})
+
+test('replacing the starter collection preserves overlapping bookmarks and community content', async (t) => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { initialize } = await import('./database.js')
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const query = (sql, ...args) => db.prepare(sql).all(...args)
+  await initialize(query, false)
+  const [yunus] = query("SELECT id FROM duas WHERE title='Dua of Prophet Yunus'")
+  db.exec(`PRAGMA foreign_keys=ON;
+    ALTER TABLE duas DROP COLUMN transliteration;
+    INSERT INTO users(id, name) VALUES(1, 'Sam');
+    INSERT INTO duas(id, owner, title) VALUES(99, 1, 'My dua');
+    INSERT INTO duas(id, title, category, source, public) VALUES
+      (100, 'For knowledge', 'Guidance', '20:114', 1),
+      (101, 'In times of distress', 'Ease', '21:87', 1);
+    INSERT INTO saved(uid,dua,read_day) VALUES(1, 100, 34), (1, 101, 34), (1, ${yunus.id}, 35);`)
+  await initialize(query, false)
+  const original = query('SELECT * FROM duas WHERE id=99')[0]
+  assert.equal(original.title, 'My dua')
+  assert.equal(original.transliteration, '')
+  const replacement = query('SELECT * FROM duas WHERE id=101')[0]
+  assert.equal(replacement.title, 'Dua of Prophet Yunus')
+  assert.equal(replacement.category, 'Forgiveness')
+  assert.ok(replacement.transliteration)
+  assert.deepEqual(
+    query('SELECT dua, read_day FROM saved').map((row) => [row.dua, row.read_day]),
+    [[101, 35]],
+  )
+  await initialize(query, false)
+  const builtIns = query('SELECT * FROM duas WHERE owner IS NULL')
+  assert.equal(builtIns.length, 17)
+  assert.ok(builtIns.every((d) => d.arabic && d.transliteration && d.meaning && d.benefit && d.source))
+  assert.equal(builtIns.find((d) => d.title === 'Ayatul Kursi').category, 'Protection')
+})
+
+test('only the owner can edit a dua and making it private revokes shared saves', async (t) => {
+  const { call } = await setup(t)
+  const { cookie: owner } = await call('register', credentials)
+  const { cookie: reader } = await call('register', { ...credentials, email: 'reader@example.org' })
+  const { id } = (await call('create', { ...dua, public: true }, owner)).data.duas[0]
+  await call('save', { id, saved: true }, reader)
+  await call('read', { id }, owner)
+  const update = {
+    ...dua,
+    id,
+    title: 'Updated',
+    category: 'Ease',
+    public: true,
+    transliteration: 'Duʿāʾ',
+  }
+  await assert.rejects(call('edit', update, reader), { status: 404 })
+  await assert.rejects(call('edit', { ...update, id: 1 }, owner), { status: 404 })
+  await assert.rejects(call('edit', { ...update, title: '' }, owner), { status: 400 })
+  await call('edit', update, owner)
+  const shared = (await call('state', {}, reader)).data.duas.find((d) => d.id === id)
+  assert.equal(shared.title, update.title)
+  assert.equal(shared.category, update.category)
+  assert.equal(shared.saved, 1)
+  const edited = (await call('edit', { ...update, public: false }, owner)).data.duas[0]
+  assert.equal(edited.done, 1)
+  assert.equal(edited.saved, 1)
+  assert.equal(
+    (await call('state', {}, reader)).data.duas.some((d) => d.id === id),
+    false,
+  )
+  await assert.rejects(call('read', { id }, reader), { status: 404 })
 })

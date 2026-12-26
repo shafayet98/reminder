@@ -4,25 +4,40 @@ import { createAPI } from './api.js'
 
 mkdirSync('data', { recursive: true, mode: 0o700 })
 const api = await createAPI(process.env.DATABASE_URL || 'data/reminder.sqlite')
-const files = new Map([
-  ['/', ['text/html', readFileSync('index.html')]],
-  ['/theme.js', ['text/javascript', readFileSync('src/theme.js')]],
-  ['/main.css', ['text/css', readFileSync('dist/main.css')]],
-  ['/main.js', ['text/javascript', readFileSync('dist/main.js')]],
+const development = process.argv.includes('--dev')
+const sources = new Map([
+  ['/', ['text/html', 'index.html']],
+  ...['reading', 'collecting', 'practice'].map((id) => [
+    '/assets/' + id + '.png',
+    ['image/png', 'assets/' + id + '.png'],
+  ]),
 ])
+if (development) {
+  sources.set('/__reload.js', ['text/javascript', 'dev/live-reload.js'])
+} else {
+  sources.set('/main.css', ['text/css', 'dist/main.css'])
+  sources.set('/main.js', ['text/javascript', 'dist/main.js'])
+}
+const files = new Map()
+for (const [url, [type, path]] of sources) files.set(url, [type, readFileSync(path)])
+const live = development ? await (await import('./dev/watch.js')).watchClient(files, sources) : null
 const attempts = new Map()
 setInterval(() => attempts.clear(), 600000).unref()
 createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'",
   )
   const url = req.url.split('?')[0]
+  if (live) {
+    res.setHeader('Cache-Control', 'no-store')
+    if (req.method === 'GET' && url === '/__changes') return live.connect(res)
+  }
   if (req.method === 'GET' && files.has(url)) {
     const [type, content] = files.get(url)
-    res.setHeader('Content-Type', type + '; charset=utf-8')
-    return res.end(content)
+    res.setHeader('Content-Type', type === 'image/png' ? type : type + '; charset=utf-8')
+    return res.end(live && url === '/' ? live.html(content) : content)
   }
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Content-Type', 'application/json')

@@ -105,18 +105,39 @@ export async function createAPI(file, clock = Date.now) {
           cookie = ''
           break
         }
+        case 'edit':
         case 'create': {
           check(categories.includes(body.category), 'Select a category.')
-          const dua = await get(
-            'INSERT INTO duas(owner,title,category,source,arabic,meaning,benefit,public) VALUES(?,?,?,?,?,?,?,?) RETURNING id',
-            uid,
+          const values = [
             field('title', 70),
             body.category,
             field('source', 100, true),
             field('arabic', 2500),
+            field('transliteration', 5000, true),
             field('meaning', 2500),
             field('benefit', 800),
             Number(body.public === true),
+          ]
+          if (path === 'edit') {
+            check(typeof body.public === 'boolean', 'Select a visibility.')
+            check(
+              await get(
+                `UPDATE duas SET title=?,category=?,source=?,arabic=?,transliteration=?,meaning=?,benefit=?,public=?
+                 WHERE owner=? AND id=? RETURNING id`,
+                ...values,
+                uid,
+                id,
+              ),
+              'Dua unavailable.',
+              404,
+            )
+            if (!body.public) await run('DELETE FROM saved WHERE dua=? AND uid<>?', id, uid)
+            break
+          }
+          const dua = await get(
+            'INSERT INTO duas(owner,title,category,source,arabic,transliteration,meaning,benefit,public) VALUES(?,?,?,?,?,?,?,?,?) RETURNING id',
+            uid,
+            ...values,
           )
           await run('INSERT INTO saved(uid,dua) VALUES (?,?)', uid, dua.id)
           break
@@ -172,7 +193,7 @@ export async function createAPI(file, clock = Date.now) {
     if (profile.last_day < today - 1) profile.streak = 0
     profile.completed = profile.last_day === today
     const duas = await run(
-      `SELECT d.id,title,category,source,arabic,meaning,benefit,public,
+      `SELECT d.id,title,category,source,arabic,transliteration,meaning,benefit,public,
         u.name AS author, owner = ? AS mine, s.dua IS NOT NULL AS saved, s.read_day = ? AS done
       FROM duas d LEFT JOIN users u ON d.owner=u.id
       LEFT JOIN saved s ON s.dua=d.id AND s.uid=?
