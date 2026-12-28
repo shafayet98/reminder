@@ -1,0 +1,8 @@
+.env*
+data/
+*.sqlite*
+*.db*
+*.bundle
+*.log
+dist/
+publish.command

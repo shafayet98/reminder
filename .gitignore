@@ -4,6 +4,8 @@ data/
 *.sqlite*
 *.db*
 .env*
+!.env.example
+.vercel/
 *.log
 .DS_Store
 *.bundle

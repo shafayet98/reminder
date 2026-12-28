@@ -4,7 +4,7 @@ A daily dua reader built with React, Bootstrap and Node.js.
 
 ## Run locally
 
-Use Node.js 22.13 or newer and npm. Run these commands from the repository root.
+Use Node.js 22 (22.13 or later in that major version) and npm. Run these commands from the repository root.
 
 ```sh
 npm ci
@@ -15,17 +15,33 @@ Open [Reminder](http://127.0.0.1:3000). Leave the terminal running. Both `npm st
 
 The default database is `data/reminder.sqlite`. Keep that directory private and persistent. The application serves only the JavaScript, CSS, HTML and three homepage images.
 
-## Use Supabase Postgres
+## Deploy to Vercel and Supabase
 
-Set the server environment variable `DATABASE_URL` to the project's PostgreSQL connection string. This is a database URL with credentials, distinct from a Supabase API URL or browser key. For local use you can put it in an ignored `.env` file and run the following commands.
+One Vercel project serves the static frontend and the Node function in `api/[action].js`. Supabase provides PostgreSQL. Reminder continues to manage passwords and sessions. Profile photos are cropped to square JPEGs in the browser and stored in the database.
 
-```sh
-node --env-file=.env --watch server.js --dev
+**A new database starts with 17 starter duas and no accounts.** Setup leaves local SQLite accounts, cards and progress on disk. Plan a separate migration before launch if you need that data.
+
+### 1. Initialize Supabase from your computer
+
+1. Create a Supabase project. Choose a region close to your users and use the same area for the Vercel function. Keep the `reminder` schema outside the exposed Data API schemas.
+2. Copy `.env.example` to a private `.env` file. In Supabase **Connect**, copy the [session pooler](https://supabase.com/docs/guides/database/connecting-to-postgres) URI (port 5432) into `DATABASE_SETUP_URL`. Replace the password placeholder with the URL-encoded database password. Keep this admin connection local.
+3. Run `npm ci` and `npm run db:setup` from the repository root. Setup creates the private schema, tables and starter collection in one transaction. Repeat it before deploying schema or library updates. The app never runs PostgreSQL setup during build or on incoming requests.
+4. Create a dedicated [login role](https://supabase.com/docs/guides/database/postgres/roles) named `reminder_app` with a unique password and no administrative privileges. In the Supabase SQL Editor, grant it access to the application tables. Repeat the grants after adding new tables.
+
+```sql
+GRANT USAGE ON SCHEMA reminder TO reminder_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA reminder TO reminder_app;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA reminder TO reminder_app;
 ```
 
-The server creates a dedicated `reminder` schema and tables on startup. The database role needs privileges to create the schema and tables. Keep this schema outside the exposed Data API schemas. Use a trusted TLS certificate chain. If needed, set `NODE_EXTRA_CA_CERTS` to the path to your project's CA certificate before starting Node.
+### 2. Connect Vercel
 
-Switching databases starts a separate collection of accounts and cards. Existing SQLite data stays on disk. Authentication and sessions are managed by the Node server. Photos are cropped to square JPEGs in the browser and stored with the profile.
+1. Import the GitHub repository into Vercel using the repository root and the **Other** framework preset. Use `main` for production. The checked-in [Vercel configuration](https://vercel.com/docs/project-configuration/vercel-json) sets the build command, `dist` output, security headers and the `/how-to-use` rewrite.
+2. Set **Production** → `DATABASE_URL` to the Supabase **transaction pooler** URI (port 6543). Change the username to `reminder_app.PROJECT_REF`, retaining your actual project reference, and use the URL-encoded role password. Keep credentials server-side. Use a separate database for Preview deployments. Requests without a configured database return 503.
+3. TLS certificate verification is enabled. If a private CA is required, set `DATABASE_CA_CERT` to the provider's PEM certificate in the relevant environment. Do not disable verification.
+4. Deploy and open the generated HTTPS URL. Verify the landing images and a direct visit to `/how-to-use`. Create a test account, bookmark a dua, finish the stack, log out and sign in again. Check the bookmark and streak. Redeploy after changing environment variables.
+
+For local PostgreSQL testing, set `DATABASE_URL` in `.env` to a separate test database and run `node --env-file=.env --watch server.js --dev`. Plain `npm start` uses SQLite unless the shell exports `DATABASE_URL`.
 
 ## Using Reminder
 
@@ -36,8 +52,10 @@ Switching databases starts a separate collection of accounts and cards. Existing
 
 The starter collection in `library.js` contains the 17 numbered entries from *17 Duas from the Quran and Sunnah*, with Arabic, transliteration, meaning, benefits and references. Qur’an references link to Quran.com. Community posts are user submissions. Arrange content review before a public launch.
 
-## Hosting
+## Operations
 
-After `npm ci` and `npm run build`, start `node server.js`. Configure `HOST` and `PORT` as needed. Use HTTPS and `NODE_ENV=production` for secure session cookies. Sessions expire after 30 days. The built-in login throttle uses the socket address. Configure rate limiting at the edge if using a shared reverse proxy. Email verification, password resets and moderation tools are outside this build.
+For standalone hosting, run `npm ci`, `npm run build` and `node server.js`. Configure `HOST` and `PORT` as needed. Use HTTPS and `NODE_ENV=production` for secure session cookies. Vercel functions always set secure cookies. Sessions expire after 30 days. Registration, login and deletion share a database-backed limit of 40 attempts per client IP per ten-minute window. Standalone hosting uses the socket address and Vercel uses its [forwarded client IP](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for).
+
+Email verification, password resets and moderation tools are outside this build. Signed-in responses currently include all visible cards. Monitor payload size and paginate before approaching [Vercel's response limit](https://vercel.com/docs/functions/limitations).
 
 Bootstrap 4.5.3 CSS and its MIT license are included in `src/vendor`.

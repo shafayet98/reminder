@@ -4,10 +4,11 @@
   "version": "1.0.0",
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": "^22.13.0"
   },
   "scripts": {
-    "build": "esbuild src/main.jsx --bundle --minify --outdir=dist",
+    "build": "node build.js",
+    "db:setup": "node --env-file-if-exists=.env setup-postgres.js",
     "start": "node --watch server.js --dev",
     "dev": "npm start",
     "test": "node --test"

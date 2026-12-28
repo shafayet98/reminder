@@ -1,4 +1,5 @@
 import { library } from './library.js'
+import postgres from 'postgres'
 
 const retiredDuas = [
   ['For knowledge', '20:114'],
@@ -68,6 +69,10 @@ async function initialize(query, pg) {
     `CREATE TABLE IF NOT EXISTS sessions (
       hash TEXT PRIMARY KEY, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, expires BIGINT
     )`,
+    `CREATE TABLE IF NOT EXISTS auth_attempts (
+      bucket TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires BIGINT NOT NULL
+    )`,
+    'CREATE INDEX IF NOT EXISTS auth_attempts_expiry ON auth_attempts (expires)',
     `CREATE TABLE IF NOT EXISTS duas (
       id ${key}, owner INTEGER REFERENCES users(id) ON DELETE CASCADE,
       title TEXT, category TEXT, source TEXT, arabic TEXT, transliteration TEXT DEFAULT '', meaning TEXT, benefit TEXT, public INTEGER
@@ -96,19 +101,45 @@ export function postgresQuery(execute) {
   }
 }
 
-export async function database(url) {
-  if (/^postgres(ql)?:\/\//.test(url)) {
-    const { default: postgres } = await import('postgres')
-    const pool = postgres(url, { ssl: { rejectUnauthorized: true }, prepare: false, max: 5 })
-    const transaction = (fn) =>
-      pool.begin(async (tx) => {
-        await tx.unsafe('SET LOCAL search_path TO reminder, pg_catalog')
-        return fn(postgresQuery((sql, args) => tx.unsafe(sql, args)))
-      })
-    await pool.unsafe('CREATE SCHEMA IF NOT EXISTS reminder')
-    await transaction((query) => initialize(query, true))
-    return { transaction, close: () => pool.end() }
+export function postgresDatabase(url) {
+  if (!/^postgres(ql)?:\/\//.test(url) || !new URL(url).hostname) {
+    throw new Error('A PostgreSQL connection URL is required.')
   }
+  const ca = process.env.DATABASE_CA_CERT?.replaceAll('\\n', '\n')
+  const pool = postgres(url, {
+    ssl: { rejectUnauthorized: true, ...(ca && { ca }) },
+    // Supabase transaction pooling does not retain per-session state.
+    prepare: false,
+    max_pipeline: 1,
+    max: 2,
+    idle_timeout: 10,
+    connect_timeout: 10,
+    onnotice: () => {},
+  })
+  const transaction = (fn) =>
+    pool.begin(async (tx) => {
+      await tx.unsafe('SET LOCAL search_path TO reminder, pg_catalog')
+      return fn(postgresQuery((sql, args) => tx.unsafe(sql, args)))
+    })
+  return { transaction, close: () => pool.end() }
+}
+
+export async function setupPostgres(url) {
+  const db = postgresDatabase(url)
+  try {
+    await db.transaction(async (query) => {
+      await query("SELECT pg_advisory_xact_lock(hashtext('reminder.setup'))")
+      await query('CREATE SCHEMA IF NOT EXISTS reminder')
+      await query('REVOKE ALL ON SCHEMA reminder FROM PUBLIC')
+      await initialize(query, true)
+    })
+  } finally {
+    await db.close()
+  }
+}
+
+export async function database(url) {
+  if (/^postgres(ql)?:\/\//.test(url)) return postgresDatabase(url)
   const { DatabaseSync } = await import('node:sqlite')
   const db = new DatabaseSync(url)
   db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL')

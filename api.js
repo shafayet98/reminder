@@ -20,6 +20,23 @@ function day(zone, now) {
 
 export async function createAPI(file, clock = Date.now) {
   const db = typeof file === 'string' ? await database(file) : file
+  // Commit attempts separately so failed logins count across all function instances.
+  async function allowAttempt(address) {
+    const now = clock()
+    const window = 10 * 60 * 1000
+    const expires = now - (now % window) + window
+    const bucket = digest(expires + ':' + address)
+    return db.transaction(async (query) => {
+      await query('DELETE FROM auth_attempts WHERE expires<=?', now)
+      const [row] = await query(
+        `INSERT INTO auth_attempts(bucket,attempts,expires) VALUES (?,1,?)
+         ON CONFLICT(bucket) DO UPDATE SET attempts=auth_attempts.attempts+1 RETURNING attempts`,
+        bucket,
+        expires,
+      )
+      return row.attempts <= 40
+    })
+  }
   function request(path, body = {}, sid = '') {
     return db.transaction((query) => handle(query, path, body, sid))
   }
@@ -210,5 +227,5 @@ export async function createAPI(file, clock = Date.now) {
     }
     return { cookie, data: { user: profile, duas, today } }
   }
-  return { request, close: () => db.close() }
+  return { request, allowAttempt, close: () => db.close() }
 }
