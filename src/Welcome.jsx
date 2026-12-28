@@ -1,5 +1,15 @@
-import React, { useRef, useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Layers,
+  LayoutGrid,
+} from 'lucide-react'
 import { DuaIntro } from './DuaIntro'
 import { GuideArt } from './GuideArt'
 
@@ -9,13 +19,25 @@ const chapters = [
     alt: 'A man kneeling on a prayer rug before a sunlit arch.',
     title: 'Make time for dhikr, one dua at a time.',
     intro:
-      'Reminder is a place to read and collect duas, the supplications we make to Allah. Dhikr means remembering Allah, and even a few words can be part of that practice.',
+      'Reminder helps you build a personal collection of duas for daily recitation. Explore duas from the Qur’an and Sunnah, browse those shared by the community, or write your own.',
     detail:
-      'Read the Arabic alongside its English meaning. Each card includes a short reflection on the benefit of the dua, so you can pause and think about the words you’re saying.',
+      'Read the Arabic alongside the transliteration and English meaning. Save the duas you want to return to in My stack, then read through them at your own pace.',
     examples: [
-      ['سُبْحَانَ اللَّهِ', 'Glory be to Allah.', 'A moment of remembrance'],
-      ['الْحَمْدُ لِلَّهِ', 'All praise is due to Allah.', 'A moment of gratitude'],
-      ['اللَّهُ أَكْبَرُ', 'Allah is the Greatest.', 'A moment of reflection'],
+      [
+        'اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا.',
+        'O Allah, I ask You for knowledge that benefits me, wholesome provision, and deeds that You accept.',
+        "Allāhumma innī as'aluka ʿilman nāfiʿan, wa rizqan ṭayyiban, wa ʿamalan mutaqabbalan.",
+      ],
+      [
+        'حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ ۖ عَلَيْهِ تَوَكَّلْتُ ۖ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ.',
+        'Allah is sufficient for me. None deserves worship but Him. Upon Him I place my trust, and He is the Lord of the immense Throne.',
+        'Ḥasbiyallāhu lā ilāha illā huwa, ʿalayhi tawakkaltu, wa huwa rabbul-ʿarshil-ʿaẓīm.',
+      ],
+      [
+        'رَبِّ إِنِّي لِمَا أَنْزَلْتَ إِلَيَّ مِنْ خَيْرٍ فَقِيرٌ.',
+        'My Lord, I am in need of whatever good You send down to me.',
+        'Rabbi innī limā anzalta ilayya min khayrin faqīr.',
+      ],
     ],
   },
   {
@@ -46,7 +68,7 @@ const chapters = [
   },
   {
     id: 'practice',
-    alt: 'A woman praying in a pool of golden light inside a mosque.',
+    alt: 'The Kaaba beneath a full moon, with warm lights reflected in the courtyard.',
     title: 'Open your stack. Read at your own pace.',
     intro:
       'Swipe left or select Next dua when you finish a card. If you need to step away, Reminder keeps your place for the rest of the day.',
@@ -137,14 +159,21 @@ export function Welcome({ actionLabel, onAction }) {
                 <Examples examples={examples} />
                 <p>{intro}</p>
                 <p>{detail}</p>
-                {i === 1 ? (
+                {id === 'collecting' ? (
                   <a href="#practice">
                     See how daily practice works <ArrowRight size={17} />
                   </a>
                 ) : (
-                  <button className="btn primary" onClick={onAction}>
-                    {actionLabel} <ArrowRight size={17} />
-                  </button>
+                  <div className="chapter-actions">
+                    <button className="btn primary" onClick={onAction}>
+                      {actionLabel} <ArrowRight size={17} />
+                    </button>
+                    {id === 'reading' && (
+                      <a href="/how-to-use">
+                        <BookOpen size={17} aria-hidden="true" /> How to use
+                      </a>
+                    )}
+                  </div>
                 )}
               </div>
             </section>
@@ -152,5 +181,79 @@ export function Welcome({ actionLabel, onAction }) {
         })}
       </div>
     </>
+  )
+}
+
+export function HowToUse({ onBack, actionLabel, onAction }) {
+  useEffect(() => {
+    const title = document.title
+    document.title = 'How to use Reminder'
+    return () => {
+      document.title = title
+    }
+  }, [])
+
+  return (
+    <article className="how-to">
+      <button className="back-categories" onClick={onBack}>
+        <ArrowLeft size={17} /> Back to home
+      </button>
+      <h1>How to use Reminder</h1>
+      <ol>
+        <li>
+          <LayoutGrid aria-hidden="true" />
+          <div>
+            <h2>Find a dua</h2>
+            <p>
+              After you sign in, choose a category in <strong>Discover</strong>. Read the Arabic
+              and follow the transliteration when available. Select <strong>Find More Details</strong>{' '}
+              for the English meaning and the benefits of reciting the dua.
+            </p>
+          </div>
+        </li>
+        <li>
+          <Bookmark aria-hidden="true" />
+          <div>
+            <h2>Save it to your stack</h2>
+            <p>
+              Tap the bookmark in the top right of a card to save it to <strong>My stack</strong>.
+              A filled bookmark means the dua is saved. Tap it again to remove it.
+            </p>
+          </div>
+        </li>
+        <li>
+          <Layers aria-hidden="true" />
+          <div>
+            <h2>Read at your own pace</h2>
+            <p>
+              Open <strong>My stack</strong> to read your saved duas one by one. Tap the circular
+              arrow to flip a card and see its meaning and benefits. Swipe left or select{' '}
+              <strong>Next dua</strong> to mark it as read.
+            </p>
+            <p>
+              Read the whole stack in one sitting or come back later the same day. Reminder keeps
+              your place. On the last card, select <strong>Finish stack</strong>.
+            </p>
+          </div>
+        </li>
+        <li>
+          <Flame aria-hidden="true" />
+          <div>
+            <h2>Keep your daily streak going</h2>
+            <p>
+              Finish your stack before midnight to add a day to your streak. Reminder uses the time
+              zone from when you created your account. If you miss a day, your streak resets.
+            </p>
+            <p>
+              Select <strong>Read again</strong> as often as you like. Only your first complete
+              reading each day counts toward your streak.
+            </p>
+          </div>
+        </li>
+      </ol>
+      <button className="btn primary" onClick={onAction}>
+        {actionLabel} <ArrowRight size={17} />
+      </button>
+    </article>
   )
 }

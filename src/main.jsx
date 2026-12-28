@@ -19,7 +19,7 @@ import {
   LayoutGrid,
   ChevronDown,
 } from 'lucide-react'
-import { Welcome } from './Welcome'
+import { HowToUse, Welcome } from './Welcome'
 import { categories } from './categories'
 import './vendor/bootstrap.min.css'
 import './style.css'
@@ -229,7 +229,7 @@ function CategoryDuas({ duas, save, category, go }) {
           </select>
         </div>
       </div>
-      <div className="row feed">
+      <div className="row feed category-feed">
         {list.map((d) => (
           <div key={d.id} className="col-md-6">
             <DuaReading
@@ -246,7 +246,7 @@ function CategoryDuas({ duas, save, category, go }) {
       {!list.length && (
         <div className="empty">
           <h2>No duas in this category yet</h2>
-          <button className="btn soft" onClick={() => go('Discover')}>
+          <button className="btn" onClick={() => go('Discover')}>
             Choose another category
           </button>
         </div>
@@ -280,7 +280,7 @@ function StackCard({ d, gesture }) {
         </div>
       </div>
       <button
-        className="btn soft flip-button"
+        className="btn flip-button"
         aria-label="Flip"
         aria-pressed={flipped}
         onClick={() => flip(!flipped)}
@@ -379,7 +379,7 @@ function Stack({ duas, user, read, openDiscover, busy }) {
           <button className="btn primary" onClick={() => setReplay([])}>
             Read again
           </button>{' '}
-          <button className="btn soft" onClick={openDiscover}>
+          <button className="btn" onClick={openDiscover}>
             Browse duas
           </button>
         </div>
@@ -506,9 +506,9 @@ function DuaTextArea({ label, name, required = true, ...props }) {
   )
 }
 
-function Profile({ user, edit, logout, remove, duas, save, editDua }) {
+function Profile({ user, edit, logout, duas, save, editDua }) {
   return (
-    <>
+    <section className="profile-page">
       <div className="account">
         <Avatar {...user} />
         <div className="flex-grow-1">
@@ -521,7 +521,7 @@ function Profile({ user, edit, logout, remove, duas, save, editDua }) {
         <button className="btn primary" onClick={edit}>
           Edit profile
         </button>
-        <button className="btn soft" onClick={logout}>
+        <button className="btn" onClick={logout}>
           <LogOut size={17} /> Log out
         </button>
       </div>
@@ -536,10 +536,7 @@ function Profile({ user, edit, logout, remove, duas, save, editDua }) {
           ))}
       </div>
       {!duas.some((d) => d.mine) && <p>Your private and public creations will appear here.</p>}
-      <button className="btn btn-link text-danger mt-5 px-0" onClick={remove}>
-        Delete account
-      </button>
-    </>
+    </section>
   )
 }
 function Photo({ user, onError }) {
@@ -574,7 +571,7 @@ function Photo({ user, onError }) {
     <div className="d-flex align-items-center mb-3">
       <Avatar name={user.name} photo={photo} />
       <input type="hidden" name="photo" value={photo} />
-      <label className="btn soft ml-2 mb-0">
+      <label className="btn ml-2 mb-0">
         <Camera size={16} /> {loading ? 'Processing…' : 'Upload photo'}
         <input className="sr-only" type="file" accept="image/*" onChange={change} />
       </label>
@@ -598,7 +595,7 @@ const titles = {
 }
 function App() {
   const [data, set] = useState(null)
-  const [page, show] = useState('Discover')
+  const [page, show] = useState(window.location.pathname === '/how-to-use' ? 'How to use' : 'Discover')
   const category = categories.includes(page) ? page : null
   const activeTab = category ? 'Discover' : page
   const [modal, open] = useState('')
@@ -608,7 +605,10 @@ function App() {
   const [notice, say] = useState('')
   const timer = useRef()
   const { user, duas } = data || {}
-  const landing = !user || page === 'Welcome'
+  const howTo = page === 'How to use'
+  const landing = !howTo && (!user || page === 'Welcome')
+  const startLabel = user ? 'Browse duas' : 'Create account'
+  const start = user ? () => go('Discover') : () => dialog('register')
   const signedInGuide = user ? ' signed-in-guide' : ''
   function toast(message) {
     say(message)
@@ -616,8 +616,8 @@ function App() {
     timer.current = setTimeout(() => say(''), 2400)
   }
   function navigate(p) {
-    if (window.location.hash)
-      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    if (howTo || window.location.hash)
+      window.history.replaceState(null, '', '/' + window.location.search)
     show(p)
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }
@@ -659,7 +659,7 @@ function App() {
     function refresh() {
       if (!busy && !modal && document.visibilityState === 'visible') {
         call('state').then((r) => {
-          if (r && !r.user) show('Discover')
+          if (r && !r.user && !howTo) show('Discover')
         })
       }
     }
@@ -701,6 +701,7 @@ function App() {
     if (auth) navigate('Discover')
   }
   const auth = modal === 'login' || modal === 'register'
+  const deleteModal = modal === 'profile' ? 'delete' : modal === 'edit' ? 'remove' : null
   return (
     <>
       <header className={landing ? 'welcome-header' + signedInGuide : undefined}>
@@ -724,9 +725,17 @@ function App() {
                   {p}
                 </button>
               ))}
+              <a
+                href="/how-to-use"
+                aria-current={howTo ? 'page' : undefined}
+                className={howTo ? 'selected' : ''}
+              >
+                <BookOpen size={19} aria-hidden="true" />
+                How to use
+              </a>
             </nav>
           )}
-          {data && !user && (
+          {data && !user && landing && (
             <div className="guide-links" role="navigation" aria-label="About Reminder">
               <a href="#reading">
                 <BookOpen size={16} />
@@ -775,10 +784,12 @@ function App() {
           </div>
         )}
         {!data && !error && <p role="status">Loading…</p>}
-        {data && landing && (
-          <Welcome
-            actionLabel={user ? 'Browse duas' : 'Create account'}
-            onAction={user ? () => go('Discover') : () => dialog('register')}
+        {data && landing && <Welcome actionLabel={startLabel} onAction={start} />}
+        {howTo && (
+          <HowToUse
+            onBack={() => navigate('Welcome')}
+            actionLabel={startLabel}
+            onAction={start}
           />
         )}
         {user && page === 'Discover' && <Discover duas={duas} select={go} />}
@@ -798,7 +809,6 @@ function App() {
             logout={async () => {
               if (await call('logout')) navigate('Discover')
             }}
-            remove={() => dialog('delete')}
             editDua={(d) => dialog('edit', d)}
           />
         )}
@@ -935,26 +945,26 @@ function App() {
               </>
             )}
             {error && (
-              <p role="alert" className="text-danger">
+              <p role="alert" className="form-error">
                 {error}
               </p>
             )}
             <button
               className={
-                'btn btn-block ' + (['delete', 'remove'].includes(modal) ? 'btn-danger' : 'primary')
+                'btn btn-block ' + (['delete', 'remove'].includes(modal) ? 'danger-button' : 'primary')
               }
               disabled={busy}
             >
               {modal === 'profile' || modal === 'edit' ? 'Save changes' : titles[modal]}
             </button>
-            {modal === 'edit' && (
+            {deleteModal && (
               <button
                 type="button"
-                className="btn btn-block text-danger mt-3"
+                className="btn btn-block danger-button mt-3"
                 disabled={busy}
-                onClick={() => dialog('remove', pending)}
+                onClick={() => dialog(deleteModal, pending)}
               >
-                <Trash2 size={16} /> Delete dua
+                <Trash2 size={16} /> {titles[deleteModal]}
               </button>
             )}
             {auth && (

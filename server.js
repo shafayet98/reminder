@@ -34,10 +34,11 @@ createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     if (req.method === 'GET' && url === '/__changes') return live.connect(res)
   }
-  if (req.method === 'GET' && files.has(url)) {
-    const [type, content] = files.get(url)
+  const asset = url === '/how-to-use' ? '/' : url
+  if (req.method === 'GET' && files.has(asset)) {
+    const [type, content] = files.get(asset)
     res.setHeader('Content-Type', type === 'image/png' ? type : type + '; charset=utf-8')
-    return res.end(live && url === '/' ? live.html(content) : content)
+    return res.end(live && asset === '/' ? live.html(content) : content)
   }
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Content-Type', 'application/json')
