@@ -23,7 +23,7 @@ One Vercel project serves the static frontend and the Node function in `api/[act
 
 ### 1. Initialize Supabase from your computer
 
-1. Create a Supabase project. Choose a region close to your users and use the same area for the Vercel function. Keep the `reminder` schema outside the exposed Data API schemas.
+1. Create a Supabase project in Sydney to match the Vercel function region (`syd1` in `vercel.json`). Keep the `reminder` schema outside the exposed Data API schemas.
 2. Copy `.env.example` to a private `.env` file. In Supabase **Connect**, copy the [session pooler](https://supabase.com/docs/guides/database/connecting-to-postgres) URI (port 5432) into `DATABASE_SETUP_URL`. Replace the password placeholder with the URL-encoded database password. Keep this admin connection local.
 3. Run `npm ci` and `npm run db:setup` from the repository root. Setup creates the private schema, tables and starter collection in one transaction. Repeat it before deploying schema or library updates. The app never runs PostgreSQL setup during build or on incoming requests.
 4. Create a dedicated [login role](https://supabase.com/docs/guides/database/postgres/roles) named `reminder_app` with a unique password and no administrative privileges. In the Supabase SQL Editor, grant it access to the application tables. Repeat the grants after adding new tables.
@@ -38,7 +38,7 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA reminder TO reminder_app;
 
 1. Import the GitHub repository into Vercel using the repository root and the **Other** framework preset. Use `main` for production. The checked-in [Vercel configuration](https://vercel.com/docs/project-configuration/vercel-json) sets the build command, `dist` output, security headers and the `/how-to-use` rewrite.
 2. Set **Production** → `DATABASE_URL` to the Supabase **transaction pooler** URI (port 6543). Change the username to `reminder_app.PROJECT_REF`, retaining your actual project reference, and use the URL-encoded role password. Keep credentials server-side. Use a separate database for Preview deployments. Requests without a configured database return 503.
-3. TLS certificate verification is enabled. If a private CA is required, set `DATABASE_CA_CERT` to the provider's PEM certificate in the relevant environment. Do not disable verification.
+3. The Supabase shared pooler uses the [public Supabase root certificate](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt) bundled in `certs/`. Both setup and runtime verify the server certificate and hostname. Set `DATABASE_CA_CERT` to a replacement PEM if the provider rotates its CA.
 4. Deploy and open the generated HTTPS URL. Verify the landing images and a direct visit to `/how-to-use`. Create a test account, bookmark a dua, finish the stack, log out and sign in again. Check the bookmark and streak. Redeploy after changing environment variables.
 
 For local PostgreSQL testing, set `DATABASE_URL` in `.env` to a separate test database and run `node --env-file=.env --watch server.js --dev`. Plain `npm start` uses SQLite unless the shell exports `DATABASE_URL`.

@@ -1,5 +1,6 @@
-import { library } from './library.js'
+import { readFileSync } from 'node:fs'
 import postgres from 'postgres'
+import { library } from './library.js'
 
 const retiredDuas = [
   ['For knowledge', '20:114'],
@@ -102,10 +103,14 @@ export function postgresQuery(execute) {
 }
 
 export function postgresDatabase(url) {
-  if (!/^postgres(ql)?:\/\//.test(url) || !new URL(url).hostname) {
+  const host = /^postgres(ql)?:\/\//.test(url) && new URL(url).hostname
+  if (!host) {
     throw new Error('A PostgreSQL connection URL is required.')
   }
-  const ca = process.env.DATABASE_CA_CERT?.replaceAll('\\n', '\n')
+  let ca = process.env.DATABASE_CA_CERT?.replaceAll('\\n', '\n')
+  if (!ca && host.endsWith('.pooler.supabase.com')) {
+    ca = readFileSync(new URL('./certs/supabase-prod-ca-2021.crt', import.meta.url), 'utf8')
+  }
   const pool = postgres(url, {
     ssl: { rejectUnauthorized: true, ...(ca && { ca }) },
     // Supabase transaction pooling does not retain per-session state.
