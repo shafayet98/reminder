@@ -19,6 +19,7 @@ import {
   LayoutGrid,
   ChevronDown,
 } from 'lucide-react'
+import { EmailForm } from './EmailForm'
 import { HowToUse, Welcome } from './Welcome'
 import { categories } from './categories'
 import './vendor/bootstrap.min.css'
@@ -607,7 +608,7 @@ function App() {
   const { user, duas } = data || {}
   const howTo = page === 'How to use'
   const landing = !howTo && (!user || page === 'Welcome')
-  const startLabel = user ? 'Browse duas' : 'Create account'
+  const startLabel = user ? 'Browse duas' : data?.emailAuth ? 'Continue with email' : 'Create account'
   const start = user ? () => go('Discover') : () => dialog('register')
   const signedInGuide = user ? ' signed-in-guide' : ''
   function toast(message) {
@@ -640,11 +641,11 @@ function App() {
         if (r.status === 401 && path !== 'login') {
           navigate('Discover')
           dialog('login')
-          set({ user: null, duas: [] })
+          set({ user: null, duas: [], emailAuth: data?.emailAuth })
         }
         throw Error(result.error)
       }
-      set(result)
+      if (!result.step) set(result)
       return result
     } catch (e) {
       warn(e.message || 'Please try again.')
@@ -688,6 +689,9 @@ function App() {
     if (modal === 'create' || modal === 'edit') fields.public = fields.visibility === 'public'
     if (modal === 'remove' || modal === 'edit') fields.id = pending.id
     if (!(await call(modal, fields))) return
+    finishDialog()
+  }
+  function finishDialog() {
     dialog()
     if (modal === 'delete') {
       navigate('Discover')
@@ -701,6 +705,7 @@ function App() {
     if (auth) navigate('Discover')
   }
   const auth = modal === 'login' || modal === 'register'
+  const emailFlow = data?.emailAuth && (auth || modal === 'delete')
   const deleteModal = modal === 'profile' ? 'delete' : modal === 'edit' ? 'remove' : null
   return (
     <>
@@ -819,7 +824,18 @@ function App() {
           {notice}
         </div>
       )}
-      {modal && (
+      {emailFlow && (
+        <Dialog title={auth ? 'Continue with email' : titles.delete} close={() => !busy && dialog()}>
+          <EmailForm
+            key={modal}
+            {...{ call, busy, error }}
+            clearError={() => warn('')}
+            deleteEmail={modal === 'delete' ? user.email : null}
+            done={finishDialog}
+          />
+        </Dialog>
+      )}
+      {modal && !emailFlow && (
         <Dialog
           title={titles[modal]}
           close={() => {

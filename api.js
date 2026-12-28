@@ -1,14 +1,9 @@
 import { database } from './database.js'
-import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto'
-import { promisify } from 'node:util'
+import { timingSafeEqual } from 'node:crypto'
+import { check, confirmPassword, derive, digest, normalizeEmail, sessionSeconds, token } from './auth-helpers.js'
+import { consumeCode, completeAccount, prepareCode } from './email-auth.js'
 import { categories } from './src/categories.js'
 
-const derive = promisify(scrypt)
-const token = () => randomBytes(32).toString('hex')
-const digest = (value) => createHash('sha256').update(value).digest('hex')
-const check = (ok, message, status = 400) => {
-  if (!ok) throw Object.assign(new Error(message), { status })
-}
 function day(zone, now) {
   try {
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' }).format(now)
@@ -18,7 +13,7 @@ function day(zone, now) {
   }
 }
 
-export async function createAPI(file, clock = Date.now) {
+export async function createAPI(file, clock = Date.now, provider = null) {
   const db = typeof file === 'string' ? await database(file) : file
   // Commit attempts separately so failed logins count across all function instances.
   async function allowAttempt(address) {
@@ -37,10 +32,17 @@ export async function createAPI(file, clock = Date.now) {
       return row.attempts <= 40
     })
   }
-  function request(path, body = {}, sid = '') {
-    return db.transaction((query) => handle(query, path, body, sid))
+  async function request(path, body = {}, sid = '') {
+    let verified
+    if (provider && ['sendcode', 'senddelete', 'verify', 'delete'].includes(path)) {
+      verified = await prepareCode(db, clock, provider, path, body, sid)
+      if (!verified) return { data: { step: 'code' } }
+    }
+    const result = await db.transaction((query) => handle(query, path, body, sid, verified))
+    if (provider) result.data.emailAuth = true
+    return result
   }
-  async function handle(run, path, body, sid) {
+  async function handle(run, path, body, sid, verified) {
     const get = async (...args) => (await run(...args))[0]
     const now = clock()
     let user = await get(
@@ -48,15 +50,39 @@ export async function createAPI(file, clock = Date.now) {
       digest(sid),
       now,
     )
+    if (provider && !user?.auth_id) user = null
     let cookie
     function field(key, limit, optional = false) {
       const value = typeof body[key] === 'string' ? body[key].trim() : ''
       check((optional || value) && value.length <= limit, 'Please check the ' + key + ' field.')
       return value
     }
-    if (path === 'register' || path === 'login') {
-      const email = field('email', 254).toLowerCase()
-      check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'Enter a valid email address.')
+    async function startSession(account) {
+      cookie = token()
+      await run('DELETE FROM sessions WHERE expires<=? OR hash=?', now, digest(sid))
+      await run('INSERT INTO sessions VALUES (?,?,?)', digest(cookie), account.id, now + sessionSeconds * 1000)
+      user = account
+    }
+    function registrationZone() {
+      const zone = field('zone', 80)
+      check(Number.isFinite(day(zone, now)), 'Invalid time zone.')
+      return zone
+    }
+    if (provider && path === 'verify') {
+      const ticket = await consumeCode(run, verified, now)
+      const account = await get('SELECT id,auth_id FROM users WHERE email=?', verified.email)
+      if (!account?.auth_id) return { data: { step: account ? 'link' : 'name', ticket } }
+      check(account.auth_id === verified.id, 'Could not verify this account.', 403)
+      await startSession(account)
+    } else if (provider && path === 'complete') {
+      const account = await completeAccount(run, body, now, (email, id) => get(
+        'INSERT INTO users(email,name,zone,auth_id) VALUES (?,?,?,?) RETURNING id',
+        email, field('name', 50), registrationZone(), id,
+      ))
+      await startSession(account)
+    } else if (path === 'register' || path === 'login') {
+      check(!provider, 'Please sign in with an email code.', 403)
+      const email = normalizeEmail(body.email)
       check(
         typeof body.password === 'string' && body.password.length >= 8 && body.password.length <= 256,
         'Use 8 to 256 characters for your password.',
@@ -65,8 +91,7 @@ export async function createAPI(file, clock = Date.now) {
       const salt = existing?.salt || token()
       const hash = await derive(body.password, salt, 64)
       if (path === 'register') {
-        const zone = field('zone', 80)
-        check(Number.isFinite(day(zone, now)), 'Invalid time zone.')
+        const zone = registrationZone()
         const result = await get(
           'INSERT INTO users(email,name,salt,hash,zone) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id',
           email,
@@ -78,13 +103,11 @@ export async function createAPI(file, clock = Date.now) {
         check(result, 'That email is already registered. Try logging in.', 409)
         user = await get('SELECT * FROM users WHERE id=?', result.id)
       } else {
-        check(existing && timingSafeEqual(existing.hash, hash), 'Incorrect email or password.', 401)
+        check(existing?.hash && timingSafeEqual(existing.hash, hash), 'Incorrect email or password.', 401)
         user = await get('SELECT * FROM users WHERE id=?', existing.id)
         check(user, 'Account no longer available.', 401)
       }
-      cookie = token()
-      await run('DELETE FROM sessions WHERE expires<=? OR hash=?', now, digest(sid))
-      await run('INSERT INTO sessions VALUES (?,?,?)', digest(cookie), user.id, now + 2592000000)
+      await startSession(user)
     } else if (path === 'logout') {
       await run('DELETE FROM sessions WHERE hash=?', digest(sid))
       user = null
@@ -111,12 +134,12 @@ export async function createAPI(file, clock = Date.now) {
           break
         }
         case 'delete': {
-          check(
-            typeof body.password === 'string' &&
-              body.password.length <= 256 &&
-              timingSafeEqual(user.hash, await derive(body.password, user.salt, 64)),
-            'Incorrect password.',
-          )
+          if (provider) {
+            check(verified.id === user.auth_id && verified.email === user.email, 'Could not verify this account.', 403)
+            await consumeCode(run, verified, now)
+          } else {
+            await confirmPassword(user, body.password)
+          }
           await run('DELETE FROM users WHERE id=?', uid)
           user = null
           cookie = ''

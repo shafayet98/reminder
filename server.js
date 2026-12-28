@@ -1,10 +1,11 @@
+import { emailAuth } from './email-auth.js'
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createAPI } from './api.js'
 import { handleAPI } from './http-api.js'
 
 if (!process.env.DATABASE_URL) mkdirSync('data', { recursive: true, mode: 0o700 })
-const api = await createAPI(process.env.DATABASE_URL || 'data/reminder.sqlite')
+const api = await createAPI(process.env.DATABASE_URL || 'data/reminder.sqlite', Date.now, emailAuth())
 const development = process.argv.includes('--dev')
 const sources = new Map([
   ['/', ['text/html', 'index.html']],

@@ -49,7 +49,7 @@ test('hosted sessions use secure cookies and private responses', async (t) => {
   assert.equal(result.statusCode, 200)
   assert.match(result.headers['Cache-Control'], /no-store/)
   const cookie = result.headers['Set-Cookie']
-  assert.match(cookie, /HttpOnly; SameSite=Lax; Path=\/; Max-Age=2592000; Secure/)
+  assert.match(cookie, /HttpOnly; SameSite=Lax; Path=\/; Max-Age=172800; Secure/)
   const headers = { cookie: cookie.split(';')[0] }
   const state = await post(api, '/api/state', '{}', headers)
   assert.equal(state.body.user.name, 'Reader')

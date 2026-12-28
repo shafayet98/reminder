@@ -57,7 +57,7 @@ test('accounts, visibility, profile, session revocation and cascades', async (t)
 
 test('the whole stack earns one daily credit, resets at local midnight and lapses after a gap', async (t) => {
   const { call, advance } = await setup(t)
-  const { cookie } = await call('register', credentials)
+  let { cookie } = await call('register', credentials)
   const read = async (id) => (await call('read', { id }, cookie)).data.user.streak
   for (const id of [1, 2]) await call('save', { id, saved: true }, cookie)
   assert.equal(await read(1), 0)
@@ -67,6 +67,7 @@ test('the whole stack earns one daily credit, resets at local midnight and lapse
   assert.equal(await read(1), 1)
   assert.equal(await read(2), 2)
   advance(2880)
+  cookie = (await call('login', credentials)).cookie
   assert.equal(await read(2), 0)
   assert.equal(await read(1), 1)
 })
@@ -88,7 +89,7 @@ test('saved cards and sessions survive restarts and expire independently', async
   const { data } = await api.request('state', {}, cookie)
   assert.equal(data.user.streak, 1)
   assert.equal(data.duas.filter((d) => d.saved && d.done).length, 1)
-  time += 31 * 86400000
+  time += 2 * 86400000
   assert.deepEqual((await api.request('state', {}, cookie)).data, { user: null, duas: [] })
   const login = await api.request('login', credentials)
   assert.equal(login.data.duas.filter((d) => d.saved).length, 1)

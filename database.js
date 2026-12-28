@@ -74,6 +74,11 @@ async function initialize(query, pg) {
       bucket TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires BIGINT NOT NULL
     )`,
     'CREATE INDEX IF NOT EXISTS auth_attempts_expiry ON auth_attempts (expires)',
+    `CREATE TABLE IF NOT EXISTS email_challenges (
+      address TEXT PRIMARY KEY, purpose TEXT NOT NULL, nonce TEXT NOT NULL,
+      sent BIGINT NOT NULL, attempts INTEGER NOT NULL, auth_id TEXT, proof TEXT
+    )`,
+    'CREATE INDEX IF NOT EXISTS email_challenges_sent ON email_challenges (sent)',
     `CREATE TABLE IF NOT EXISTS duas (
       id ${key}, owner INTEGER REFERENCES users(id) ON DELETE CASCADE,
       title TEXT, category TEXT, source TEXT, arabic TEXT, transliteration TEXT DEFAULT '', meaning TEXT, benefit TEXT, public INTEGER
@@ -85,10 +90,15 @@ async function initialize(query, pg) {
   ])
     await query(sql)
   if (pg) {
+    await query('ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_id TEXT')
     await query("ALTER TABLE duas ADD COLUMN IF NOT EXISTS transliteration TEXT DEFAULT ''")
-  } else if (!(await query('PRAGMA table_info(duas)')).some((col) => col.name === 'transliteration')) {
-    await query("ALTER TABLE duas ADD COLUMN transliteration TEXT DEFAULT ''")
+  } else {
+    if (!(await query('PRAGMA table_info(users)')).some((col) => col.name === 'auth_id'))
+      await query('ALTER TABLE users ADD COLUMN auth_id TEXT')
+    if (!(await query('PRAGMA table_info(duas)')).some((col) => col.name === 'transliteration'))
+      await query("ALTER TABLE duas ADD COLUMN transliteration TEXT DEFAULT ''")
   }
+  await query('CREATE UNIQUE INDEX IF NOT EXISTS users_auth_id ON users (auth_id)')
   await installLibrary(query)
 }
 

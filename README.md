@@ -17,7 +17,7 @@ The default database is `data/reminder.sqlite`. Keep that directory private and 
 
 ## Deploy to Vercel and Supabase
 
-One Vercel project serves the static frontend and the Node function in `api/[action].js`. Supabase provides PostgreSQL. Reminder continues to manage passwords and sessions. Profile photos are cropped to square JPEGs in the browser and stored in the database.
+One Vercel project serves the static frontend and the Node function in `api/[action].js`. Supabase provides PostgreSQL. Reminder manages sessions and defaults to password login until email codes are enabled. Profile photos are cropped to square JPEGs in the browser and stored in the database.
 
 **A new database starts with 17 starter duas and no accounts.** Setup leaves local SQLite accounts, cards and progress on disk. Plan a separate migration before launch if you need that data.
 
@@ -43,19 +43,28 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA reminder TO reminder_app;
 
 For local PostgreSQL testing, set `DATABASE_URL` in `.env` to a separate test database and run `node --env-file=.env --watch server.js --dev`. Plain `npm start` uses SQLite unless the shell exports `DATABASE_URL`.
 
+### 3. Enable email codes
+
+1. Configure custom SMTP in Supabase Auth. Keep the SMTP credential there. Enable email confirmations and new signups. Set the [email OTP](https://supabase.com/docs/guides/auth/auth-email-passwordless) length to six digits and expiration to 600 seconds. Use a 60-second sending interval.
+2. In **Authentication → Emails → Templates**, paste the full [HTML source](emails/sign-in.html) into **Confirm sign up** and **Magic Link**. Use **Your Reminder verification code** as both subjects. Keep `{{ .Token }}` in the body.
+3. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the private local `.env` file. Use the project URL and publishable key from the same project. No service-role key is needed. For a local test with temporary Reminder data run `DATABASE_URL=:memory: AUTH_MODE=email node --env-file=.env server.js --dev`. Requesting a code contacts that Supabase Auth project and sends real email. Use a test inbox. Check signup, logout and subsequent login before enabling production.
+4. Before switching Vercel, repeat the PostgreSQL setup and grants above for the new `users.auth_id` column and `email_challenges` table. Configure the two Supabase variables and `AUTH_MODE=email` in the target environment and redeploy. Use separate projects for tests and production.
+
+In email mode, Reminder allows five verification attempts per code. It asks new users for a display name after verification. Existing password accounts must verify the inbox and supply their original password once, because those addresses were never verified. Linking retains the profile and stack, revokes old sessions and removes the password hash. Reverting to password mode will leave linked accounts unable to sign in with a password.
+
 ## Using Reminder
 
-- Select **Create account** or **Log in** on the welcome page. After signing in, choose a category in **Discover** to see its public duas. Bookmark a dua to add it to your stack.
+- Select **Continue with email**, **Create account** or **Log in** on the welcome page. After signing in, choose a category in **Discover** to see its public duas. Bookmark a dua to add it to your stack.
 - **Create dua** saves a private card by default. Public cards also appear in Discover under your display name. Your avatar opens your profile, including your own public and private cards.
 - Swipe a card to the left or press **Next dua**. Finishing all saved cards earns one credit per day in the time zone captured at registration. Reading again does not earn additional credit. Missing a day resets the streak.
-- Deleting an authored card removes it from every stack. Deleting an account requires the password and removes all its cards, profile, sessions and saved progress.
+- Deleting an authored card removes it from every stack. Deleting an account requires a fresh email code in email mode or the password in password mode. It removes the Reminder profile, cards, sessions and saved progress. Supabase Auth retains the email identity until an administrator removes it separately.
 
 The starter collection in `library.js` contains the 17 numbered entries from *17 Duas from the Quran and Sunnah*, with Arabic, transliteration, meaning, benefits and references. Qur’an references link to Quran.com. Community posts are user submissions. Arrange content review before a public launch.
 
 ## Operations
 
-For standalone hosting, run `npm ci`, `npm run build` and `node server.js`. Configure `HOST` and `PORT` as needed. Use HTTPS and `NODE_ENV=production` for secure session cookies. Vercel functions always set secure cookies. Sessions expire after 30 days. Registration, login and deletion share a database-backed limit of 40 attempts per client IP per ten-minute window. Standalone hosting uses the socket address and Vercel uses its [forwarded client IP](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for).
+For standalone hosting, run `npm ci`, `npm run build` and `node server.js`. Configure `HOST` and `PORT` as needed. Use HTTPS and `NODE_ENV=production` for secure session cookies. Vercel functions always set secure cookies. New sessions expire 48 hours after sign-in. Returning in the same browser does not extend that deadline. Signing out revokes the session immediately. Registration, login and deletion share a database-backed limit of 40 attempts per client IP per ten-minute window. Standalone hosting uses the socket address and Vercel uses its [forwarded client IP](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for).
 
-Email verification, password resets and moderation tools are outside this build. Signed-in responses currently include all visible cards. Monitor payload size and paginate before approaching [Vercel's response limit](https://vercel.com/docs/functions/limitations).
+Password resets and moderation tools are outside this build. Signed-in responses currently include all visible cards. Monitor payload size and paginate before approaching [Vercel's response limit](https://vercel.com/docs/functions/limitations).
 
 Bootstrap 4.5.3 CSS and its MIT license are included in `src/vendor`.

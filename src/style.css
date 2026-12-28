@@ -385,6 +385,16 @@ body:has(dialog[open]) {
   color: var(--ink);
   box-shadow: none;
 }
+.email-form {
+  overflow-wrap: anywhere;
+}
+.email-form input[name="code"] {
+  letter-spacing: 0.35em;
+  font-variant-numeric: tabular-nums;
+}
+.email-form .link:disabled {
+  opacity: 0.65;
+}
 .dua-form .form-control {
   min-height: 48px;
 }

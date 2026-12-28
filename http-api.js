@@ -1,3 +1,5 @@
+import { sessionSeconds } from './auth-helpers.js'
+
 export async function handleAPI(req, res, getAPI, { vercel = false } = {}) {
   res.setHeader('Cache-Control', 'private, no-store')
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -42,7 +44,7 @@ export async function handleAPI(req, res, getAPI, { vercel = false } = {}) {
 
     const api = await getAPI()
     if (!api) return fail(503, 'The database is not configured.')
-    if (['register', 'login', 'delete'].includes(action)) {
+    if (['register', 'login', 'delete', 'sendcode', 'senddelete', 'verify', 'complete'].includes(action)) {
       const ip = (vercel && req.headers['x-vercel-forwarded-for']) || req.socket.remoteAddress
       if (!(await api.allowAttempt(ip))) return fail(429, 'Too many attempts. Try again in ten minutes.')
     }
@@ -54,7 +56,7 @@ export async function handleAPI(req, res, getAPI, { vercel = false } = {}) {
         'reminder=' +
           cookie +
           '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' +
-          (cookie ? 2592000 : 0) +
+          (cookie ? sessionSeconds : 0) +
           (vercel || process.env.NODE_ENV === 'production' ? '; Secure' : ''),
       )
     res.end(JSON.stringify(data))
