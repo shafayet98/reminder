@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createAPI } from './api.js'
+import { expanded, library } from './library.js'
+import { categories } from './src/categories.js'
 
 const credentials = {
   name: 'Sam',
@@ -35,10 +37,10 @@ test('accounts, visibility, profile, session revocation and cascades', async (t)
   assert.equal(priv.transliteration, '')
   const pub = (await call('create', { ...dua, public: true, transliteration: 'Duʿāʾ' }, a)).data.duas[0]
   assert.deepEqual((await call('state')).data.duas, [])
-  assert.equal((await call('state', {}, b)).data.duas.length, 18)
+  assert.equal((await call('state', {}, b)).data.duas.length, library.length + 1)
   await assert.rejects(call('remove', { id: pub.id }, b), { status: 404 })
   const saved = (await call('save', { id: pub.id, saved: true }, b)).data.duas
-  assert.equal(saved.length, 18)
+  assert.equal(saved.length, library.length + 1)
   assert.equal(saved[0].transliteration, 'Duʿāʾ')
   assert.ok(saved.every((d) => d.transliteration))
   assert.equal(saved[0].saved, 1)
@@ -51,7 +53,7 @@ test('accounts, visibility, profile, session revocation and cascades', async (t)
   assert.equal(login.data.user.bio, 'About')
   await assert.rejects(call('delete', { password: 'wrong' }, login.cookie))
   assert.deepEqual((await call('delete', credentials, login.cookie)).data.duas, [])
-  assert.equal((await call('state', {}, b)).data.duas.length, 17)
+  assert.equal((await call('state', {}, b)).data.duas.length, library.length)
   await assert.rejects(call('login', credentials))
 })
 
@@ -96,6 +98,42 @@ test('saved cards and sessions survive restarts and expire independently', async
   assert.equal(login.data.user.streak, 0)
 })
 
+test('repeat setup preserves bookmarks with or without the local expansion', async (t) => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { initialize } = await import('./database.js')
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const query = (sql, ...args) => db.prepare(sql).all(...args)
+  if (expanded.length) assert.equal(expanded.length, 70)
+  assert.equal(new Set(expanded.map((d) => d.seedKey)).size, expanded.length)
+  assert.equal(library.length, 17 + expanded.length)
+  const normalize = (text) => text.normalize('NFD').replace(/[^\p{Letter}]/gu, '')
+  assert.equal(new Set(library.map((d) => normalize(d[3]))).size, library.length)
+  await initialize(query, false)
+  db.exec(`DELETE FROM duas WHERE id > 17;
+    INSERT INTO users(id, name) VALUES(1, 'Reader');
+    INSERT INTO saved(uid,dua,read_day) VALUES(1, 17, 42);`)
+  await initialize(query, false)
+  const read = () => query('SELECT * FROM duas WHERE owner IS NULL AND public=1 ORDER BY id')
+  const rows = read()
+  assert.equal(rows.length, library.length)
+  for (const [i, entry] of expanded.entries()) {
+    const row = rows[17 + i]
+    assert.ok(categories.includes(row.category))
+    for (const key of ['title', 'category', 'arabic', 'transliteration', 'meaning', 'benefit'])
+      assert.equal(row[key], entry[key])
+    assert.equal(row.source.replace('–', '-'), entry.source)
+  }
+  const another = (rows[17] ?? rows[0]).id
+  query('INSERT INTO saved(uid,dua,read_day) VALUES(1, ?, 43)', another)
+  await initialize(query, false)
+  assert.deepEqual(read(), rows)
+  assert.deepEqual(query('SELECT dua,read_day FROM saved ORDER BY read_day').map(Object.values), [
+    [17, 42],
+    [another, 43],
+  ])
+})
+
 test('replacing the starter collection preserves overlapping bookmarks and community content', async (t) => {
   const { DatabaseSync } = await import('node:sqlite')
   const { initialize } = await import('./database.js')
@@ -126,7 +164,7 @@ test('replacing the starter collection preserves overlapping bookmarks and commu
   )
   await initialize(query, false)
   const builtIns = query('SELECT * FROM duas WHERE owner IS NULL')
-  assert.equal(builtIns.length, 17)
+  assert.equal(builtIns.length, library.length)
   assert.ok(builtIns.every((d) => d.arabic && d.transliteration && d.meaning && d.benefit && d.source))
   assert.equal(builtIns.find((d) => d.title === 'Ayatul Kursi').category, 'Protection')
 })

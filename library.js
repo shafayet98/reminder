@@ -1,5 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs'
+
 // The 17 numbered entries from “17 Duas from the Quran and Sunnah”, in PDF order.
-export const library = [
+const original = [
   [
     'Sayyidul Istighfar',
     'Forgiveness',
@@ -153,4 +155,22 @@ export const library = [
     'O Allah, bestow blessings and peace upon our Prophet Muhammad.',
     'Sending salawat fulfils the Qur’anic command in 33:56. The Prophet ﷺ said that whoever sends one blessing upon him receives ten blessings from Allah in return. Salat Ibrahimiyyah is a longer transmitted formula (Sahih al-Bukhari 3370).',
   ],
+]
+
+// Only local database setup needs the optional collection. Production reads its cards from Supabase.
+const file = new URL('./daily-remind-70-expanded.json', import.meta.url)
+export const expanded = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
+
+// Use the same range punctuation as the original cards so verse links work in Discover.
+export const library = [
+  ...original,
+  ...expanded.map(({ title, category, source, sourceType, arabic, transliteration, meaning, benefit }) => [
+    title,
+    category,
+    sourceType === 'quran' ? source.replace('-', '–') : source,
+    arabic,
+    transliteration,
+    meaning,
+    benefit,
+  ]),
 ]

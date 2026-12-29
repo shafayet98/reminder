@@ -6,3 +6,5 @@ data/
 *.log
 dist/
 publish.command
+tmp/
+daily-remind-70-expanded.json

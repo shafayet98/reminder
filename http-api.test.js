@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import { createAPI } from './api.js'
+import { library } from './library.js'
 import { handleAPI } from './http-api.js'
 import { database, postgresDatabase } from './database.js'
 
@@ -53,7 +54,7 @@ test('hosted sessions use secure cookies and private responses', async (t) => {
   const headers = { cookie: cookie.split(';')[0] }
   const state = await post(api, '/api/state', '{}', headers)
   assert.equal(state.body.user.name, 'Reader')
-  assert.equal(state.body.duas.length, 17)
+  assert.equal(state.body.duas.length, library.length)
   const logout = await post(api, '/api/logout', '{}', headers)
   assert.match(logout.headers['Set-Cookie'], /Max-Age=0; Secure/)
   assert.equal((await post(api, '/api/state', '{}', headers)).body.user, null)

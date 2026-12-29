@@ -10,3 +10,5 @@ data/
 .DS_Store
 *.bundle
 /publish.command
+/tmp/
+daily-remind-70-expanded.json

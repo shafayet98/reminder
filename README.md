@@ -19,7 +19,7 @@ The default database is `data/reminder.sqlite`. Keep that directory private and 
 
 One Vercel project serves the static frontend and the Node function in `api/[action].js`. Supabase provides PostgreSQL. Reminder manages sessions and defaults to password login until email codes are enabled. Profile photos are cropped to square JPEGs in the browser and stored in the database.
 
-**A new database starts with 17 starter duas and no accounts.** Setup leaves local SQLite accounts, cards and progress on disk. Plan a separate migration before launch if you need that data.
+**A fresh checkout seeds 17 duas and no accounts.** With the optional local collection, setup seeds 87 duas. Setup leaves local SQLite accounts, cards and progress on disk. Plan a separate migration before launch if you need that data.
 
 ### 1. Initialize Supabase from your computer
 
@@ -59,7 +59,9 @@ In email mode, Reminder allows five verification attempts per code. It asks new 
 - Swipe a card to the left or press **Next dua**. Finishing all saved cards earns one credit per day in the time zone captured at registration. Reading again does not earn additional credit. Missing a day resets the streak.
 - Deleting an authored card removes it from every stack. Deleting an account requires a fresh email code in email mode or the password in password mode. It removes the Reminder profile, cards, sessions and saved progress. Supabase Auth retains the email identity until an administrator removes it separately.
 
-The starter collection in `library.js` contains the 17 numbered entries from *17 Duas from the Quran and Sunnah*, with Arabic, transliteration, meaning, benefits and references. Qur’an references link to Quran.com. Community posts are user submissions. Arrange content review before a public launch.
+The starter collection in `library.js` contains the original 17 entries from *17 Duas from the Quran and Sunnah*. To include the 70 additional entries in a new database, place `daily-remind-70-expanded.json` in the project root before setup. Git and Vercel ignore this file. Production reads the expanded collection directly from Supabase. Running setup without the file leaves previously imported entries in place.
+
+The cards use the title, category, Arabic, transliteration, meaning, benefit and source. Qur’an references link to Quran.com. Community posts are user submissions. Arrange content review before a public launch.
 
 ## Operations
 
