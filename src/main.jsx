@@ -260,7 +260,7 @@ function StackCard({ d, gesture }) {
   const [flipped, flip] = useState(false)
   return (
     <article className="stack-card" aria-label={d.title} {...gesture}>
-      <div className={flipped ? 'stack-turn flipped' : 'stack-turn'}>
+      <div className="stack-turn">
         <div className="stack-face" inert={flipped}>
           <ReadingSection label="Arabic dua" arabic>
             {d.arabic}

@@ -1,8 +1,20 @@
 import { build } from 'esbuild'
 import { copyFile, mkdir } from 'node:fs/promises'
 
-await build({ entryPoints: ['src/main.jsx'], bundle: true, minify: true, outdir: 'dist' })
+await build({
+  entryPoints: ['src/main.jsx'],
+  bundle: true,
+  minify: true,
+  outdir: 'dist',
+  external: ['/assets/*'],
+})
 await mkdir('dist/assets', { recursive: true })
-for (const file of ['index.html', 'assets/reading.png', 'assets/collecting.png', 'assets/practice.png']) {
+for (const file of [
+  'index.html',
+  'assets/reading.png',
+  'assets/collecting.png',
+  'assets/practice.png',
+  'assets/stack-frame.png',
+]) {
   await copyFile(file, 'dist/' + file)
 }

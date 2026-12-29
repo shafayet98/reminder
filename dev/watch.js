@@ -19,6 +19,7 @@ export async function watchClient(files, sources) {
     entryPoints: ['src/main.jsx'],
     bundle: true,
     outdir: 'dist',
+    external: ['/assets/*'],
     write: false,
     logLevel: 'warning',
     plugins: [
