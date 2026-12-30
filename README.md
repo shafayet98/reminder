@@ -13,7 +13,7 @@ npm start
 
 Open [Reminder](http://127.0.0.1:3000). Leave the terminal running. Both `npm start` and `npm run dev` watch the project. CSS changes appear in place. Client code, HTML and image changes reload the tab. Node restarts the server on backend edits and the browser reconnects automatically. A full reload can clear unsaved form entries. Run `npm test` for the database and account tests.
 
-The default database is `data/reminder.sqlite`. Keep that directory private and persistent. The application serves only the JavaScript, CSS, HTML, three homepage images and the My Stack frame.
+The default database is `data/reminder.sqlite`. Keep that directory private and persistent. The application serves only the JavaScript, CSS, HTML, header logo, three homepage images and the My Stack frame.
 
 ## Deploy to Vercel and Supabase
 

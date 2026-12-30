@@ -726,7 +726,7 @@ function App() {
       <header className={landing ? 'welcome-header' + signedInGuide : undefined}>
         <div className={landing ? 'container bar guide-bar' : 'container bar'}>
           <button className="brand" onClick={() => navigate('Welcome')}>
-            reminder
+            <img src="/assets/reminder-header.svg" alt="Reminder" width="2159" height="526" />
           </button>
           {user && (
             <nav>

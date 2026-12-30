@@ -11,6 +11,7 @@ await build({
 await mkdir('dist/assets', { recursive: true })
 for (const file of [
   'index.html',
+  'assets/reminder-header.svg',
   'assets/reading.png',
   'assets/collecting.png',
   'assets/practice.png',

@@ -97,8 +97,11 @@ nav,
   position: relative;
 }
 .bar .brand {
-  font: 400 var(--heading-size) / 1.1 var(--font-ui);
-  color: var(--ink);
+  min-height: 40px;
+}
+.brand img {
+  width: clamp(124px, 16vw, 148px);
+  height: auto;
 }
 nav {
   position: absolute;

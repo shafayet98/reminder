@@ -9,6 +9,7 @@ const api = await createAPI(process.env.DATABASE_URL || 'data/reminder.sqlite', 
 const development = process.argv.includes('--dev')
 const sources = new Map([
   ['/', ['text/html', 'index.html']],
+  ['/assets/reminder-header.svg', ['image/svg+xml', 'assets/reminder-header.svg']],
   ...['reading', 'collecting', 'practice', 'stack-frame'].map((id) => [
     '/assets/' + id + '.png',
     ['image/png', 'assets/' + id + '.png'],
