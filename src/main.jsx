@@ -17,6 +17,7 @@ import {
   Camera,
   LogOut,
   LayoutGrid,
+  ChartNoAxesColumn,
   ChevronDown,
 } from 'lucide-react'
 import { EmailForm } from './EmailForm'
@@ -24,6 +25,7 @@ import { HowToUse, Welcome } from './Welcome'
 import { categories } from './categories'
 import './vendor/bootstrap.min.css'
 import './style.css'
+import { Insights } from './Insights'
 
 function Avatar({ photo, name }) {
   return photo ? (
@@ -298,14 +300,14 @@ function Stack({ duas, user, read, openDiscover, busy }) {
   const start = useRef(null)
   const [leaving, leave] = useState(false)
   const saved = duas.filter((d) => d.saved)
-  const todo = saved.filter((d) => (replay ? !replay.includes(d.id) : !d.done))
+  const todo = saved.filter((d) => (replay ? !replay.done.includes(d.id) : !d.done))
   const current = todo[0]
   function next() {
     if (!current || busy || leaving) return
     leave(true)
     setTimeout(async () => {
-      if (replay && current.done) setReplay([...replay, current.id])
-      else if ((await read(current.id)) && replay) setReplay([...replay, current.id])
+      if ((await read(current.id, replay?.id)) && replay)
+        setReplay({ ...replay, done: [...replay.done, current.id] })
       move(0)
       leave(false)
     }, 180)
@@ -377,7 +379,10 @@ function Stack({ duas, user, read, openDiscover, busy }) {
               ? 'Your streak is up to date. Come back tomorrow to keep it going.'
               : 'Save another dua to finish today’s practice.'}
           </p>
-          <button className="btn primary" onClick={() => setReplay([])}>
+          <button
+            className="btn primary"
+            onClick={() => setReplay({ id: crypto.randomUUID(), done: [] })}
+          >
             Read again
           </button>{' '}
           <button className="btn" onClick={openDiscover}>
@@ -507,7 +512,7 @@ function DuaTextArea({ label, name, required = true, ...props }) {
   )
 }
 
-function Profile({ user, edit, logout, duas, save, editDua }) {
+function Profile({ user, edit, logout, duas, save, editDua, insights }) {
   return (
     <section className="profile-page">
       <div className="account">
@@ -519,12 +524,17 @@ function Profile({ user, edit, logout, duas, save, editDua }) {
           </small>
           <p>{user.bio}</p>
         </div>
-        <button className="btn primary" onClick={edit}>
-          Edit profile
-        </button>
-        <button className="btn" onClick={logout}>
-          <LogOut size={17} /> Log out
-        </button>
+        <div className="account-actions">
+          <button className="btn" onClick={insights}>
+            <ChartNoAxesColumn size={18} /> Insights
+          </button>
+          <button className="btn primary" onClick={edit}>
+            Edit profile
+          </button>
+          <button className="btn" onClick={logout}>
+            <LogOut size={17} /> Log out
+          </button>
+        </div>
       </div>
       <h2 className="mb-4">My duas</h2>
       <div className="row feed">
@@ -607,6 +617,7 @@ function App() {
   const timer = useRef()
   const { user, duas } = data || {}
   const howTo = page === 'How to use'
+  const stateAction = page === 'Insights' ? 'insights' : 'state'
   const landing = !howTo && (!user || page === 'Welcome')
   const startLabel = user ? 'Browse duas' : data?.emailAuth ? 'Continue with email' : 'Create account'
   const start = user ? () => go('Discover') : () => dialog('register')
@@ -659,23 +670,26 @@ function App() {
   useEffect(() => {
     function refresh() {
       if (!busy && !modal && document.visibilityState === 'visible') {
-        call('state').then((r) => {
+        call(stateAction).then((r) => {
           if (r && !r.user && !howTo) show('Discover')
         })
       }
     }
     document.addEventListener('visibilitychange', refresh)
     const id = setInterval(() => {
-      if (user && page === 'My stack') refresh()
+      if (user && (page === 'My stack' || page === 'Insights')) refresh()
     }, 60000)
     return () => {
       document.removeEventListener('visibilitychange', refresh)
       clearInterval(id)
     }
   }, [busy, modal, page, user])
+  useEffect(() => {
+    if (user && page === 'Insights' && !data.insights && !busy && !error) call('insights')
+  }, [page, data, busy, error])
   function go(p) {
     navigate(p)
-    if (user && !busy) call('state')
+    if (user && !busy && p !== 'Insights') call('state')
   }
   async function save(d) {
     if (!busy && (await call('save', { id: d.id, saved: !d.saved })))
@@ -689,9 +703,9 @@ function App() {
     if (modal === 'create' || modal === 'edit') fields.public = fields.visibility === 'public'
     if (modal === 'remove' || modal === 'edit') fields.id = pending.id
     if (!(await call(modal, fields))) return
-    finishDialog()
+    finishDialog(fields)
   }
-  function finishDialog() {
+  function finishDialog(fields) {
     dialog()
     if (modal === 'delete') {
       navigate('Discover')
@@ -783,7 +797,7 @@ function App() {
         {error && !modal && (
           <div className="alert alert-danger">
             {error}{' '}
-            <button className="btn" onClick={() => call('state')}>
+            <button className="btn" onClick={() => call(stateAction)}>
               Refresh
             </button>
           </div>
@@ -803,13 +817,17 @@ function App() {
           <Stack
             key={data.today}
             {...{ user, duas, busy }}
-            read={(id) => call('read', { id })}
+            read={(id, replay) => call('read', { id, replay })}
             openDiscover={() => go('Discover')}
           />
+        )}
+        {user && page === 'Insights' && (
+          <Insights {...data} busy={busy} go={go} />
         )}
         {user && page === 'Profile' && (
           <Profile
             {...{ user, duas, save }}
+            insights={() => go('Insights')}
             edit={() => dialog('profile')}
             logout={async () => {
               if (await call('logout')) navigate('Discover')
@@ -867,7 +885,7 @@ function App() {
             {auth && <Field name="email" label="Email address" type="email" autoComplete="email" />}
             {modal === 'delete' && (
               <p>
-                This permanently deletes your account, saved stack, streak and all duas you’ve published.
+                This permanently deletes your account, saved stack, reading history and all your duas.
                 Enter your password to confirm.
               </p>
             )}

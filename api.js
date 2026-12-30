@@ -1,4 +1,5 @@
 import { database } from './database.js'
+import { getInsights, recordRead } from './insights.js'
 import { timingSafeEqual } from 'node:crypto'
 import { check, confirmPassword, derive, digest, normalizeEmail, sessionSeconds, token } from './auth-helpers.js'
 import { consumeCode, completeAccount, prepareCode } from './email-auth.js'
@@ -46,7 +47,9 @@ export async function createAPI(file, clock = Date.now, provider = null) {
     const get = async (...args) => (await run(...args))[0]
     const now = clock()
     let user = await get(
-      'SELECT u.* FROM users u JOIN sessions s ON u.id=s.uid WHERE s.hash=? AND expires>?',
+      'SELECT u.* FROM users u JOIN sessions s ON u.id=s.uid WHERE s.hash=? AND expires>?' +
+        // Serialize concurrent reads for one account before checking for a full pass.
+        (db.postgres && path === 'read' ? ' FOR UPDATE OF u' : ''),
       digest(sid),
       now,
     )
@@ -200,22 +203,9 @@ export async function createAPI(file, clock = Date.now, provider = null) {
           else await run('DELETE FROM saved WHERE uid=? AND dua=?', uid, id)
           break
         case 'read':
-          check(
-            await get('UPDATE saved SET read_day=? WHERE uid=? AND dua=? RETURNING dua', today, uid, id),
-            'Card unavailable.',
-            404,
-          )
-          if (
-            !(await get('SELECT 1 FROM saved WHERE uid=? AND read_day IS DISTINCT FROM ?', uid, today))
-          ) {
-            await run(
-              'UPDATE users SET streak=CASE WHEN last_day=? THEN streak+1 ELSE 1 END,last_day=? WHERE id=? AND last_day IS DISTINCT FROM ?',
-              today - 1,
-              today,
-              uid,
-              today,
-            )
-          }
+          await recordRead(run, uid, id, today, field('replay', 64, true) || null)
+          break
+        case 'insights':
           break
         default:
           check(false, 'Unknown action.', 404)
@@ -248,7 +238,9 @@ export async function createAPI(file, clock = Date.now, provider = null) {
       d.saved = Number(!!d.saved)
       d.done = Number(!!d.done)
     }
-    return { cookie, data: { user: profile, duas, today } }
+    const data = { user: profile, duas, today }
+    if (path === 'insights') data.insights = await getInsights(run, uid, today)
+    return { cookie, data }
   }
   return { request, allowAttempt, close: () => db.close() }
 }

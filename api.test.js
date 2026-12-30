@@ -201,3 +201,94 @@ test('only the owner can edit a dua and making it private revokes shared saves',
   )
   await assert.rejects(call('read', { id }, reader), { status: 404 })
 })
+
+test('insights separate reads, full passes and daily streak credit across local midnight', async (t) => {
+  const { call, advance } = await setup(t)
+  let { cookie, data } = await call('register', credentials)
+  const insights = async () => structuredClone((await call('insights', {}, cookie)).data.insights)
+  const read = async (id, replay) => (await call('read', { id, replay }, cookie)).data.user
+  assert.equal(data.insights, undefined)
+  assert.deepEqual(await insights(), {
+    byDua: [], recent: [], finishes: 0, longest: 0, completedDays: 0, partial: false,
+  })
+  await assert.rejects(read(1), { status: 404 })
+  for (const id of [1, 2]) await call('save', { id, saved: true }, cookie)
+  await read(1)
+  await read(1)
+  assert.equal((await insights()).finishes, 0)
+  await read(2)
+  await read(1, 'pass-two')
+  await read(1, 'pass-two')
+  assert.equal((await insights()).finishes, 1)
+  await read(2, 'pass-two')
+  assert.equal((await read(2, 'pass-two')).streak, 1)
+  await read(1, 'partial')
+  const first = await insights()
+  assert.equal(first.finishes, 2)
+  assert.equal(first.completedDays, 1)
+  assert.deepEqual(first.recent, [{ read_day: data.today, reads: 5 }])
+  assert.deepEqual(first.byDua.sort((a, b) => a.dua - b.dua), [
+    { dua: 1, category: 'Forgiveness', reads: 3, imported: 0 },
+    { dua: 2, category: 'Guidance', reads: 2, imported: 0 },
+  ])
+  advance(2)
+  await read(1)
+  assert.equal((await read(2)).streak, 2)
+  advance(29 * 1440)
+  cookie = (await call('login', credentials)).cookie
+  await read(2)
+  assert.equal((await read(1)).streak, 1)
+  const last = await insights()
+  assert.equal(last.longest, 2)
+  assert.equal(last.completedDays, 3)
+  assert.equal(last.finishes, 4)
+  assert.equal(last.byDua.reduce((n, row) => n + row.reads, 0), 9)
+  assert.deepEqual(last.recent.sort((a, b) => a.read_day - b.read_day), [
+    { read_day: data.today + 1, reads: 2 },
+    { read_day: data.today + 30, reads: 2 },
+  ])
+})
+
+test('reading history is private, survives unsaving and loses access to private titles', async (t) => {
+  const { call } = await setup(t)
+  await assert.rejects(call('insights'), { status: 401 })
+  const { cookie: a } = await call('register', credentials)
+  const { cookie: b } = await call('register', { ...credentials, email: 'reader@example.org' })
+  const { id } = (await call('create', { ...dua, public: true }, a)).data.duas[0]
+  await call('save', { id, saved: true }, b)
+  await call('read', { id }, b)
+  await call('save', { id, saved: false }, b)
+  assert.equal((await call('insights', { uid: 2 }, a)).data.insights.finishes, 0)
+  const history = (await call('insights', {}, b)).data.insights
+  assert.equal(history.byDua[0].reads, 1)
+  await call('edit', { ...dua, title: 'Private title', category: 'Ease', id, public: false }, a)
+  const result = (await call('insights', {}, b)).data
+  assert.deepEqual(result.insights, history)
+  assert.ok(!result.duas.some((d) => d.id === id))
+  await call('remove', { id }, a)
+  assert.deepEqual((await call('insights', {}, b)).data.insights, history)
+})
+
+test('setup imports only known reads and streak days once and account deletion clears history', async (t) => {
+  const { database, initialize } = await import('./database.js')
+  const db = await database(':memory:')
+  t.after(db.close)
+  const { request } = await createAPI(db)
+  const { cookie, data } = await request('register', credentials)
+  await db.transaction(async (run) => {
+    await run('UPDATE users SET last_day=?,streak=3', data.today)
+    await run('INSERT INTO saved(uid,dua,read_day) VALUES (1,1,?),(1,2,NULL)', data.today)
+    await initialize(run, false)
+    await initialize(run, false)
+  })
+  const { insights } = (await request('insights', {}, cookie)).data
+  assert.equal(insights.partial, true)
+  assert.equal(insights.longest, 3)
+  assert.equal(insights.finishes, 3)
+  assert.deepEqual(insights.recent.map(Object.values), [[data.today, 1]])
+  await request('delete', credentials, cookie)
+  await db.transaction(async (run) => {
+    assert.equal((await run('SELECT * FROM dua_reads')).length, 0)
+    assert.equal((await run('SELECT * FROM stack_days')).length, 0)
+  })
+})

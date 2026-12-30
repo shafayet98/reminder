@@ -100,6 +100,35 @@ async function initialize(query, pg) {
   }
   await query('CREATE UNIQUE INDEX IF NOT EXISTS users_auth_id ON users (auth_id)')
   await installLibrary(query)
+  await initializeInsights(query)
+}
+
+export async function initializeInsights(query) {
+  for (const sql of [
+    // Keep counts after a bookmark or card disappears, without copying any private text.
+    `CREATE TABLE IF NOT EXISTS dua_reads (
+      uid INTEGER REFERENCES users(id) ON DELETE CASCADE, read_day INTEGER NOT NULL,
+      dua INTEGER NOT NULL, category TEXT NOT NULL, reads INTEGER NOT NULL DEFAULT 1,
+      last_replay TEXT, imported INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(uid,read_day,dua)
+    )`,
+    `CREATE TABLE IF NOT EXISTS stack_days (
+      uid INTEGER REFERENCES users(id) ON DELETE CASCADE, read_day INTEGER NOT NULL,
+      finishes INTEGER NOT NULL DEFAULT 1, imported INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(uid,read_day)
+    )`,
+  ])
+    await query(sql)
+  // Older databases only know the latest read per bookmark and the last run of
+  // consecutive completions. Never infer which cards were in those earlier stacks.
+  await query(`INSERT INTO dua_reads(uid,read_day,dua,category,imported)
+    SELECT s.uid,s.read_day,s.dua,d.category,1 FROM saved s JOIN duas d ON d.id=s.dua
+    WHERE s.read_day IS NOT NULL ON CONFLICT DO NOTHING`)
+  await query(`WITH RECURSIVE history(uid,read_day,remaining) AS (
+      SELECT id,last_day,streak FROM users WHERE last_day IS NOT NULL AND streak>0
+      UNION ALL SELECT uid,read_day-1,remaining-1 FROM history WHERE remaining>1
+    )
+    INSERT INTO stack_days(uid,read_day,imported)
+    SELECT uid,read_day,1 FROM history WHERE remaining>0 ON CONFLICT DO NOTHING`)
 }
 
 export function postgresQuery(execute) {
@@ -136,7 +165,7 @@ export function postgresDatabase(url) {
       await tx.unsafe('SET LOCAL search_path TO reminder, pg_catalog')
       return fn(postgresQuery((sql, args) => tx.unsafe(sql, args)))
     })
-  return { transaction, close: () => pool.end() }
+  return { transaction, close: () => pool.end(), postgres: true }
 }
 
 export async function setupPostgres(url) {

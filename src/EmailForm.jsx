@@ -48,7 +48,7 @@ export function EmailForm({ call, busy, error, clearError, done, deleteEmail }) 
   return (
     <form ref={form} onSubmit={submit} className="email-form">
       {deleteEmail && (
-        <p>Deleting your account permanently removes your profile, stack, streak and all your duas.</p>
+        <p>Deleting your account permanently removes your profile, stack, reading history and all your duas.</p>
       )}
       {step === 'email' && (deleteEmail ? (
         <p>We’ll send a confirmation code to <strong>{email}</strong>.</p>

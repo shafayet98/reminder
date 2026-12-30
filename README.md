@@ -41,6 +41,8 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA reminder TO reminder_app;
 3. The Supabase shared pooler uses the [public Supabase root certificate](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt) bundled in `certs/`. Both setup and runtime verify the server certificate and hostname. Set `DATABASE_CA_CERT` to a replacement PEM if the provider rotates its CA.
 4. Deploy and open the generated HTTPS URL. Verify the landing images and a direct visit to `/how-to-use`. Create a test account, bookmark a dua, finish the stack, log out and sign in again. Check the bookmark and streak. Redeploy after changing environment variables.
 
+For an existing deployment, run `npm run db:setup` and repeat the table grants in step 1 before deploying Insights. This adds `dua_reads` and `stack_days`. SQLite applies the upgrade on startup. Both databases import the last recorded read per bookmark and the most recent streak. Earlier activity cannot be reconstructed. Running setup again preserves the recorded counts.
+
 For local PostgreSQL testing, set `DATABASE_URL` in `.env` to a separate test database and run `node --env-file=.env --watch server.js --dev`. Plain `npm start` uses SQLite unless the shell exports `DATABASE_URL`.
 
 ### 3. Enable email codes
@@ -57,6 +59,7 @@ In email mode, Reminder allows five verification attempts per code. It asks new 
 - Select **Continue with email**, **Create account** or **Log in** on the welcome page. After signing in, choose a category in **Discover** to see its public duas. Bookmark a dua to add it to your stack.
 - **Create dua** saves a private card by default. Public cards also appear in Discover under your display name. Your avatar opens your profile, including your own public and private cards.
 - Swipe a card to the left or press **Next dua**. Finishing all saved cards earns one credit per day in the time zone captured at registration. Reading again does not earn additional credit. Missing a day resets the streak.
+- Open **My profile → Insights** for private reading totals, current and longest streaks, stack completions, daily activity over 7 or 30 days, and reads by category and dua. **Read again** counts each marked card and each complete pass. Opening a preview in Discover does not count. Creation totals reflect the current visibility of your existing duas. Removing a bookmark preserves reading history. Reads of deleted or inaccessible cards appear together under **Unavailable duas**.
 - Deleting an authored card removes it from every stack. Deleting an account requires a fresh email code in email mode or the password in password mode. It removes the Reminder profile, cards, sessions and saved progress. Supabase Auth retains the email identity until an administrator removes it separately.
 
 The starter collection in `library.js` contains the original 17 entries from *17 Duas from the Quran and Sunnah*. To include the 70 additional entries in a new database, place `daily-remind-70-expanded.json` in the project root before setup. Git and Vercel ignore this file. Production reads the expanded collection directly from Supabase. Running setup without the file leaves previously imported entries in place.
